@@ -1,0 +1,22 @@
+name: pages
+on: [workflow_dispatch]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  deploy:
+    name: Build and publish the web version
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: astral-sh/setup-uv@v10.4.2
+    - run: uv run --locked python -m pygbag --title Blackjack --build src/main.py
+    - uses: JamesIves/github-pages-deploy-action@v4.9.0
+      with:
+        branch: gh-pages
+        folder: src/build/web
