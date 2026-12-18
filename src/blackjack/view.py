@@ -5,6 +5,7 @@ from typing import NamedTuple
 import pygame
 
 from . import cardart
+from .hand import Hand
 from .round import Phase, explain
 from .rules import FELT, money
 
@@ -46,6 +47,12 @@ ACTION_BUTTONS = (
 
 def buttons(table):
     """The buttons on screen. Only the enabled ones can be pressed."""
+    label = "Coach: on" if table.coach else "Coach: off"
+    coach = Button("coach", pygame.Rect(492, 8, 98, 26), label, (0, 100, 130))
+    return _play_buttons(table) + [coach]
+
+
+def _play_buttons(table):
     if table.broke:
         return [Button("restart", _slot(2), "Start over", (0, 0, 200))]
     if table.betting:
@@ -145,18 +152,34 @@ class View:
         image = font.render(words, True, colour)
         self.screen.blit(image, image.get_rect(**place))
 
-    def draw(self, table, hovered):
+    def draw(self, table, animator, hovered=None, advice=None, note="", dev=False):
+        """advice is the button the coach suggests, note its last correction."""
         self.screen.fill(BACKGROUND)
         self.shoe(table.shoe)
         self.text(self.small, FELT, FELT_TEXT, midtop=(MIDDLE + 5, 161))
+        busy = animator.busy
         if table.round:
-            self.cards(table.round)
-            self.totals(table.round)
-        for n, (words, colour) in enumerate(messages(table)):
-            self.text(self.large, words, colour, midtop=(MIDDLE, 185 + 19 * n))
-        self.money(table)
+            self.cards(table.round, animator)
+            self.totals(table.round, busy)
+        if not busy:
+            for n, (words, colour) in enumerate(messages(table)):
+                self.text(self.large, words, colour, midtop=(MIDDLE, 185 + 19 * n))
+        self.money(table, busy)
+        # While the dealer plays out, show the finished hand's buttons, all greyed.
+        waiting = busy and table.round is not None and table.round.over
+        if waiting:
+            for n, (_, label, colour) in enumerate(ACTION_BUTTONS):
+                self.button(Button("", _slot(n), label, colour, False), False)
         for button in buttons(table):
+            if waiting and button.name != "coach":
+                continue
             self.button(button, button.name == hovered)
+            if button.name == advice and not busy:
+                pygame.draw.rect(self.screen, GOLD, button.rect.inflate(8, 8), 4)
+        if note:
+            self.text(self.small, note, BLACK, topleft=(12, 6))
+        if dev:
+            self.text(self.small, "DEV: nothing is saved", RED, topright=(484, 6))
         self.hints(table)
 
     def shoe(self, shoe):
@@ -169,15 +192,30 @@ class View:
         cut = gauge.x + gauge.width * shoe.cut / shoe.size
         pygame.draw.rect(self.screen, GOLD, (cut - 1, gauge.y - 2, 3, gauge.height + 4))
 
-    def cards(self, round_):
-        for card, pos, face_up in layout(round_):
-            self.screen.blit(cardart.face(card) if face_up else cardart.back(), pos)
+    def cards(self, round_, animator):
+        # In deal order, so a card in flight passes over those already down.
+        for card in round_.dealt:
+            look = animator.look(card)
+            if look is None:
+                continue
+            (x, y), face_up, width = look
+            image = cardart.face(card) if face_up else cardart.back()
+            if width < 1:
+                image = pygame.transform.smoothscale(
+                    image, (max(1, round(CARD_SIZE[0] * width)), CARD_SIZE[1])
+                )
+            self.screen.blit(image, (x + (CARD_SIZE[0] - image.get_width()) / 2, y))
 
-    def totals(self, round_):
+    def totals(self, round_, busy):
         dealer = round_.dealer_showing
-        up_card = "A" if dealer.value == 11 else dealer.value
-        words = dealer.total if round_.over else f"shows {up_card}"
+        if round_.over and not busy:
+            words = dealer.total
+        else:
+            up = Hand(round_.dealer.cards[:1]).value
+            words = f"shows {'A' if up == 11 else up}"
         self.text(self.medium, f"Dealer: {words}", BLUE, topleft=(125, 24))
+        if busy:
+            return  # Don't give away a card that is still in the air.
         hands = round_.hands
         if len(hands) == 1:
             self.text(self.medium, f"Player: {hands[0].total}", BLUE, topleft=(125, 394))
@@ -190,9 +228,12 @@ class View:
             words = f"{hand.total} · {money(hand.bet)}"
             self.text(self.small, words, BLUE, midtop=(centre, 395))
 
-    def money(self, table):
+    def money(self, table, busy):
         bet = table.bet if table.betting else table.round.staked
-        self.text(self.large, f"Bank {money(table.balance)}", BLACK, topleft=(26, 418))
+        balance = table.balance
+        if busy and table.round.over:
+            balance -= table.round.returned  # Not paid until the cards are down.
+        self.text(self.large, f"Bank {money(balance)}", BLACK, topleft=(26, 418))
         self.text(self.large, f"Bet {money(bet)}", BLACK, topright=(574, 418))
 
     def button(self, button, hovered):
@@ -218,5 +259,5 @@ class View:
         elif table.round.phase is Phase.INSURANCE:
             words = "Y: insure  ·  N: no thanks"
         else:
-            words = "H: hit  ·  S: stand  ·  D: double  ·  P: split  ·  R: surrender"
+            words = "H: hit  ·  S: stand  ·  D: double  ·  P: split  ·  R: surrender  ·  C: coach"
         self.text(self.small, words, FELT_TEXT, midtop=(SIZE[0] / 2, 506))

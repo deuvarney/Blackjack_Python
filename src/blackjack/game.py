@@ -7,9 +7,11 @@ import sys
 import pygame
 
 from . import assets, storage, view
+from .animation import Animator
 from .cards import Shoe
 from .round import Action
 from .rules import RULES
+from .strategy import advise
 from .table import Table
 
 FRAME_RATE = 60
@@ -30,11 +32,12 @@ KEYS = {
     pygame.K_RETURN: "deal",
     pygame.K_KP_ENTER: "deal",
     pygame.K_SPACE: "deal",
+    pygame.K_c: "coach",
 }
 
 
 class Game:
-    def __init__(self, store=None, rng=None, stacked=()):
+    def __init__(self, store=None, rng=None, stacked=(), dev=False):
         pygame.init()
         screen = pygame.display.set_mode(view.SIZE)
         pygame.display.set_caption("Blackjack")
@@ -51,6 +54,11 @@ class Game:
                 ("win", 0.6),
             )
         }
+        self.animator = Animator(view.SHOE_POS)
+        self.dev = dev
+        self.note = ""  # The coach's last correction.
+        self.mistakes = 0
+        self.celebrate = False
         self.hovered = None
         self.running = True
 
@@ -68,7 +76,11 @@ class Game:
         if name not in {button.name for button in view.buttons(table) if button.enabled}:
             return
         sound = None
-        if name.startswith("chip"):
+        if name == "coach":
+            table.coach = not table.coach
+            table.save()
+            self.note = ""
+        elif name.startswith("chip"):
             table.add_chip(int(name.removeprefix("chip")) * 100)
             sound = "chip"
         elif name == "clear":
@@ -76,41 +88,74 @@ class Game:
         elif name == "restart":
             table.start_over()
         elif name == "deal":
+            self.note, self.celebrate = "", False
             table.deal()
-            sound = "shuffle" if table.shuffled else "deal"
+            sound = "shuffle" if table.shuffled else None
+            self.celebrate = table.round.over and table.round.net > 0
         else:
+            self.check(Action(name))
             table.act(Action(name))
-            sound = "deal" if name in ("hit", "double", "split") else None
-        if table.round and table.round.over and table.round.net > 0:
-            if name not in ("clear", "restart") and not name.startswith("chip"):
-                sound = "win"
+            self.celebrate = table.round.over and table.round.net > 0
         if sound:
             self.sounds[sound].play()
+        self.sync()
+
+    def check(self, action):
+        """With the coach on, note a move that differs from basic strategy."""
+        self.note = ""
+        if not self.table.coach:
+            return
+        best = advise(self.table.round)
+        if action is not best:
+            self.mistakes += 1
+            words = {"decline": "no insurance"}.get(best.value, best.value)
+            self.note = f"Basic strategy: {words}  ·  mistakes: {self.mistakes}"
+
+    def sync(self):
+        round_ = self.table.round
+        self.animator.sync(round_, view.layout(round_) if round_ else [])
+
+    def advice(self):
+        round_ = self.table.round
+        if self.table.coach and round_ and not round_.over:
+            return advise(round_).value
+        return None
 
     def handle(self, event):
         if event.type == pygame.QUIT:
             self.running = False
-        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-            self.press(self.button_at(event.pos))
+            return
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            name = None
         elif event.type == pygame.KEYDOWN and event.key in KEYS:
-            self.press(KEYS[event.key])
+            name = KEYS[event.key]
+        else:
+            return
+        if self.animator.busy:
+            self.animator.skip()  # The first click or key only hurries the cards.
+        else:
+            self.press(name or self.button_at(event.pos))
 
-    def update(self):
+    def update(self, dt=0.0):
         for event in pygame.event.get():
             self.handle(event)
+        if self.animator.update(dt):
+            self.sounds["deal"].play()
+        if self.celebrate and not self.animator.busy:
+            self.celebrate = False
+            self.sounds["win"].play()
         hovered = self.button_at(pygame.mouse.get_pos())
         if hovered and hovered != self.hovered:
             self.sounds["hover"].play()
         self.hovered = hovered
-        self.view.draw(self.table, hovered)
+        self.view.draw(self.table, self.animator, hovered, self.advice(), self.note, dev=self.dev)
         pygame.display.update()
 
     async def run(self):
         clock = pygame.time.Clock()
+        # The browser paces frames itself, through the sleep.
+        limit = 0 if sys.platform == "emscripten" else FRAME_RATE
         while self.running:
-            self.update()
-            # The browser paces frames itself, through the sleep.
-            if sys.platform != "emscripten":
-                clock.tick(FRAME_RATE)
+            self.update(clock.tick(limit) / 1000)
             await asyncio.sleep(0)
         pygame.quit()

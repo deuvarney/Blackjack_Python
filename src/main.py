@@ -1,23 +1,33 @@
 """Entry point, for the desktop and for pygbag in the browser."""
 
 import asyncio
+import random
 import sys
 import traceback
 
 import pygame  # noqa: F401  (pygbag reads this to decide what to load)
 
+from blackjack import devmode
 from blackjack.game import Game
+from blackjack.storage import MemoryStore
+
+
+def create_game(options):
+    if not options.on:
+        return Game()
+    return Game(MemoryStore(), random.Random(options.seed), options.cards, dev=True)
 
 
 async def main():
     if sys.platform != "emscripten":
-        await Game().run()
+        await create_game(devmode.from_args(sys.argv[1:])).run()
         return
     import platform
 
     platform.window.console.log("game: started")
     try:
-        await Game().run()
+        query = str(platform.window.location.search)
+        await create_game(devmode.from_query(query)).run()
     except Exception:
         platform.window.console.error(traceback.format_exc())
         raise
