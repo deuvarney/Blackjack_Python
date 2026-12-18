@@ -7,7 +7,7 @@ from pathlib import Path
 import pygame
 import pytest
 
-from blackjack import view
+from blackjack import storage, view
 from blackjack.cards import Card
 from blackjack.game import Game
 from blackjack.storage import MemoryStore
@@ -23,12 +23,14 @@ def make_game(*stacked, store=None):
 
 def click(game, name, button=1):
     """Click the middle of the button with this name."""
+    game.animator.skip()
     spot = next(b.rect.center for b in view.buttons(game.table) if b.name == name)
     pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=button, pos=spot))
     game.update()
 
 
 def key(game, code):
+    game.animator.skip()
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=code))
     game.update()
 
@@ -104,7 +106,7 @@ def test_the_frame_rate_is_capped():
     game = make_game()
     frames = 0
 
-    def update():
+    def update(dt):
         nonlocal frames
         frames += 1
         game.running = frames < 30
@@ -122,3 +124,46 @@ def test_starts_from_another_directory(tmp_path):
         "Game(store=MemoryStore())"
     )
     subprocess.run([sys.executable, "-c", code], cwd=tmp_path, check=True)
+
+
+def post_key(game, code, dt=0.0):
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=code))
+    game.update(dt)
+
+
+def test_a_key_during_the_deal_only_hurries_it():
+    game = make_game("10", "9", "5", "8", "2")
+    post_key(game, pygame.K_RETURN)
+    assert game.animator.busy
+    post_key(game, pygame.K_h)
+    assert not game.animator.busy
+    assert len(game.table.round.hands[0].cards) == 2
+    post_key(game, pygame.K_h)
+    assert len(game.table.round.hands[0].cards) == 3
+
+
+def test_cards_arrive_one_at_a_time_and_the_hole_card_turns_before_the_dealer_draws():
+    game = make_game("10", "6", "9", "10", "5")
+    game.press("deal")
+    cards = game.table.round.dealt
+    game.update(0.05)
+    assert [game.animator.look(card) is not None for card in cards] == [True, False, False, False]
+    game.animator.skip()
+    game.press("stand")
+    hole, drawn = game.table.round.dealer.cards[1:]
+    assert game.animator.look(hole)[1] is False
+    assert game.animator.look(drawn) is None
+    game.update(5)
+    assert game.animator.look(hole)[1] is True
+    assert game.animator.look(drawn) is not None
+    assert not game.animator.busy
+
+
+def test_the_coach_suggests_and_notes_mistakes(save_file):
+    game = make_game("10", "6", "7", "10", "4", store=storage.FileStore(save_file))
+    key(game, pygame.K_c)
+    key(game, pygame.K_RETURN)
+    assert game.advice() == "stand"
+    key(game, pygame.K_h)
+    assert game.note == "Basic strategy: stand  ·  mistakes: 1"
+    assert make_game(store=storage.FileStore(save_file)).table.coach
