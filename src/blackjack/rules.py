@@ -1,6 +1,28 @@
 """The table's rules, in one place. Money is in whole cents."""
 
 from dataclasses import dataclass
+from enum import Enum
+
+
+class Action(Enum):
+    HIT = "hit"
+    STAND = "stand"
+    DOUBLE = "double"
+    SPLIT = "split"
+    SURRENDER = "surrender"
+    INSURE = "insure"
+    DECLINE = "decline"
+
+
+# Where computer players sit, by how many there are. Listed in the order they play:
+# from the dealer's left (the right of the screen), with you in the middle.
+SEATING = {
+    0: (),
+    1: ("left_in",),
+    2: ("right_in", "left_in"),
+    3: ("right_out", "right_in", "left_in"),
+    4: ("right_out", "right_in", "left_in", "left_out"),
+}
 
 
 @dataclass(frozen=True)

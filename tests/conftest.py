@@ -8,6 +8,7 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 import pytest  # noqa: E402
 
 from blackjack import storage  # noqa: E402
+from blackjack import table as table_module  # noqa: E402
 from blackjack.cards import Card, Shoe  # noqa: E402
 from blackjack.round import Round  # noqa: E402
 
@@ -22,6 +23,12 @@ def save_file(tmp_path, monkeypatch):
     path = tmp_path / "save.json"
     monkeypatch.setattr(storage, "default_store", lambda: storage.FileStore(path))
     return path
+
+
+@pytest.fixture(autouse=True)
+def no_computer_players(monkeypatch):
+    """So stacked cards go where a test says. Tests of the other seats ask for them."""
+    monkeypatch.setitem(table_module.DEFAULTS, "bots", 0)
 
 
 @pytest.fixture

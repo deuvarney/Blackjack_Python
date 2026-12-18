@@ -1,7 +1,29 @@
-"""What lasts across rounds: the shoe, the bankroll and the bet."""
+"""What lasts across rounds: the mode, the shoe, the bankroll and the bet."""
+
+from types import SimpleNamespace
 
 from .round import Round
 from .rules import RULES
+from .themes import THEMES
+
+MODES = ("simple", "betting")
+# Settings a player can change, the values each allows, and what a new player gets.
+CHOICES = {
+    "coach": (False, True),
+    "sound": (True, False),
+    "bots": (0, 1, 2, 3, 4),
+    "speed": ("slow", "normal", "fast"),
+    "theme": tuple(THEMES),
+    "lights": (True, False),
+}
+DEFAULTS = {
+    "coach": False,
+    "sound": True,
+    "bots": 2,
+    "speed": "normal",
+    "theme": "neon",
+    "lights": True,
+}
 
 
 class Table:
@@ -10,7 +32,12 @@ class Table:
         saved = store.load()
         self.balance = self._amount(saved.get("balance"), rules.start_bankroll)
         self.bet = self._amount(saved.get("bet"), rules.min_bet)
-        self.coach = saved.get("coach") is True
+        for name, allowed in CHOICES.items():
+            value = saved.get(name)
+            valid = type(value) is type(allowed[0]) and value in allowed
+            setattr(self, name, value if valid else DEFAULTS[name])
+        self.mode = saved.get("mode") if saved.get("mode") in MODES else "betting"
+        self.score = {"win": 0, "loss": 0, "push": 0}  # Simple mode, this session.
         self.round = None
         self.shuffled = False  # Whether the last deal started with a shuffle.
         self._fit_bet()
@@ -23,12 +50,38 @@ class Table:
         return default
 
     @property
-    def betting(self):
+    def simple(self):
+        return self.mode == "simple"
+
+    @property
+    def between_hands(self):
         return self.round is None or self.round.over
 
     @property
     def broke(self):
-        return self.betting and self.balance < self.rules.min_bet
+        return not self.simple and self.between_hands and self.balance < self.rules.min_bet
+
+    def set_mode(self, mode):
+        """Switch between simple play and betting. Only between hands."""
+        if mode in MODES and mode != self.mode and self.between_hands:
+            self.mode, self.round, self.shuffled = mode, None, False
+            self.save()
+
+    def configure(self, name, value):
+        """Change a setting. A change of seats applies from the next deal."""
+        if value not in CHOICES[name]:
+            return
+        setattr(self, name, value)
+        if name == "bots" and self.between_hands:
+            self.round = None
+        self.save()
+
+    def reset_bankroll(self):
+        if self.between_hands:
+            self.balance = self.rules.start_bankroll
+            self.bet = self.rules.min_bet
+            self.round = None
+            self.save()
 
     def _fit_bet(self):
         """Keep the bet, or fall back to the minimum if it is no longer covered."""
@@ -36,18 +89,29 @@ class Table:
         if self.bet % low or self.bet > high:
             self.bet = low if low <= self.balance else 0
 
+    def _can_change_bet(self):
+        return self.between_hands and not self.simple
+
     def add_chip(self, chip):
-        if self.betting and self.bet + chip <= min(self.balance, self.rules.max_bet):
+        if self._can_change_bet() and self.bet + chip <= min(self.balance, self.rules.max_bet):
             self.bet += chip
             return True
         return False
 
+    def remove_chip(self, chip):
+        if self._can_change_bet() and self.bet >= chip:
+            self.bet -= chip
+            return True
+        return False
+
     def clear_bet(self):
-        if self.betting:
+        if self._can_change_bet():
             self.bet = 0
 
     def can_deal(self):
-        return self.betting and self.rules.min_bet <= self.bet <= self.balance
+        if not self.between_hands:
+            return False
+        return self.simple or self.rules.min_bet <= self.bet <= self.balance
 
     def deal(self):
         if not self.can_deal():
@@ -55,7 +119,11 @@ class Table:
         self.shuffled = self.shoe.needs_shuffle
         if self.shuffled:
             self.shoe.shuffle()
-        self.round = Round(self.shoe, self.bet, self, self.rules)
+        if self.simple:
+            nothing = SimpleNamespace(balance=0)
+            self.round = Round(self.shoe, 0, nothing, self.rules, True, self.bots)
+        else:
+            self.round = Round(self.shoe, self.bet, self, self.rules, False, self.bots)
         self._after_move()
         return True
 
@@ -74,9 +142,14 @@ class Table:
 
     def _after_move(self):
         if self.round.over:
-            self._fit_bet()
+            if self.round.simple:
+                self.score[self.round.outcome] += 1
+            else:
+                self._fit_bet()
         # Saved after every move, so leaving mid-hand can't take a bet back.
         self.save()
 
     def save(self):
-        self.store.save({"balance": self.balance, "bet": self.bet, "coach": self.coach})
+        data = {"balance": self.balance, "bet": self.bet, "mode": self.mode}
+        data.update({name: getattr(self, name) for name in CHOICES})
+        self.store.save(data)

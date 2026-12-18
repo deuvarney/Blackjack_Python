@@ -1,5 +1,6 @@
 """Loading, relative to the code."""
 
+import functools
 from pathlib import Path
 
 import pygame
@@ -20,3 +21,10 @@ def sound(name, volume):
         return _Silence()
     effect.set_volume(volume)
     return effect
+
+
+@functools.cache
+def font(size, weight="SemiBold"):
+    """Poppins, bundled: the browser has no system fonts to rely on."""
+    pygame.register_quit(font.cache_clear)  # A font does not outlive pygame.quit().
+    return pygame.font.Font(ASSETS / "fonts" / f"Poppins-{weight}.ttf", size)

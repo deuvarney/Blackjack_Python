@@ -15,6 +15,9 @@ markers = ["web: builds the web version and runs it in a browser"]
 addopts = "-m 'not web'"
 
 [dependency-groups]
+art = [
+    "numpy>=2.5.5",
+]
 dev = [
     "pygbag>=0.9.3",
     "pytest>=9.2.0",

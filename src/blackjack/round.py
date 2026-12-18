@@ -2,24 +2,15 @@
 
 from enum import Enum
 
+from . import bots
 from .hand import Hand
-from .rules import RULES
+from .rules import RULES, SEATING, Action
 
 
 class Phase(Enum):
     INSURANCE = "insurance"
     PLAYER = "player"
     OVER = "over"
-
-
-class Action(Enum):
-    HIT = "hit"
-    STAND = "stand"
-    DOUBLE = "double"
-    SPLIT = "split"
-    SURRENDER = "surrender"
-    INSURE = "insure"
-    DECLINE = "decline"
 
 
 class Result(Enum):
@@ -48,23 +39,28 @@ def explain(hand, dealer):
 
 
 class Round:
-    def __init__(self, shoe, bet, wallet, rules=RULES):
-        """Take the bet from wallet.balance and deal."""
-        if not 0 < bet <= wallet.balance:
+    def __init__(self, shoe, bet, wallet, rules=RULES, simple=False, players=0):
+        """Take the bet from wallet.balance and deal. A simple round has no bet and
+        only hit and stand. players is how many computer players share the table."""
+        if not simple and not 0 < bet <= wallet.balance:
             raise ValueError("the bet must be covered by the bankroll")
-        self.shoe, self.wallet, self.rules = shoe, wallet, rules
+        self.shoe, self.wallet, self.rules, self.simple = shoe, wallet, rules, simple
         wallet.balance -= bet
         self.staked = bet
         self.returned = 0
         self.insurance = 0
         self.hands = [Hand(bet=bet)]
         self.dealer = Hand()
+        self.seats = SEATING[players]
+        self.others = [Hand() for _ in self.seats]  # The computer players' hands.
+        self.before = sum(seat.startswith("right") for seat in self.seats)  # Play before you.
         self.dealt = []  # Every card in the order it left the shoe.
         self.active = 0
+        order = [*self.others[: self.before], self.hands[0], *self.others[self.before :]]
         for _ in range(2):
-            self._deal(self.hands[0])
-            self._deal(self.dealer)
-        if self.dealer.cards[0].rank == "A" and wallet.balance >= bet // 2:
+            for hand in [*order, self.dealer]:
+                self._deal(hand)
+        if not simple and self.dealer.cards[0].rank == "A" and wallet.balance >= bet // 2:
             self.phase = Phase.INSURANCE
         else:
             self._peek()
@@ -83,6 +79,16 @@ class Round:
         return self.returned - self.staked
 
     @property
+    def outcome(self):
+        """ "win", "loss" or "push" for the round as a whole, once it is over."""
+        if self.simple:
+            result = self.hands[0].result
+            if result in (Result.BLACKJACK, Result.WIN, Result.DEALER_BUST):
+                return "win"
+            return "push" if result is Result.PUSH else "loss"
+        return "win" if self.net > 0 else "loss" if self.net < 0 else "push"
+
+    @property
     def dealer_showing(self):
         """The dealer's total as far as the player can see it."""
         if self.over:
@@ -96,7 +102,7 @@ class Round:
         if self.over:
             return set()
         hand, allowed = self.hand, {Action.HIT, Action.STAND}
-        if len(hand.cards) == 2:
+        if len(hand.cards) == 2 and not self.simple:
             covered = self.wallet.balance >= hand.bet
             if covered:
                 allowed.add(Action.DOUBLE)
@@ -134,9 +140,13 @@ class Round:
         self._peek()
 
     def _peek(self):
-        # A natural on either side ends the round before anyone acts.
-        if self.dealer.natural or self.hands[0].natural:
+        # A dealer natural ends the round before anyone acts; yours ends your part of it.
+        if self.dealer.natural:
             self._settle()
+            return
+        self._play_others(self.others[: self.before])
+        if self.hands[0].natural:
+            self._finish()
         else:
             self.phase = Phase.PLAYER
 
@@ -182,10 +192,20 @@ class Round:
                 self._deal(self.hand)
                 if self.hand.value < 21:
                     return
+        self._finish()
+
+    def _play_others(self, hands):
+        up = self.dealer.cards[0].value
+        for hand in hands:
+            bots.play(hand, up, lambda hand=hand: self._deal(hand), self.simple)
+
+    def _finish(self):
+        self._play_others(self.others[self.before :])
         self._dealer_turn()
 
     def _dealer_turn(self):
-        if any(not hand.bust and not hand.surrendered for hand in self.hands):
+        # The dealer only draws if someone's hand still depends on it.
+        if any(not (h.bust or h.surrendered or h.natural) for h in self.hands + self.others):
             while self.dealer.value < 17:
                 self._deal(self.dealer)
         self._settle()
@@ -195,6 +215,8 @@ class Round:
         for hand in self.hands:
             hand.result, back = self._judge(hand)
             self.returned += back
+        for hand in self.others:
+            hand.result, _ = self._judge(hand)
         if self.dealer.natural:
             self.returned += self.insurance * 3  # Pays 2:1, plus the stake.
         self.wallet.balance += self.returned
