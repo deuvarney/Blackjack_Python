@@ -2,12 +2,15 @@
 
 import asyncio
 import random
+import sys
 
 import pygame
 
 from . import assets, view
 from .cards import Deck
 from .round import Round
+
+FRAME_RATE = 60
 
 
 class Game:
@@ -43,7 +46,7 @@ class Game:
     def handle(self, event):
         if event.type == pygame.QUIT:
             self.running = False
-        elif event.type == pygame.MOUSEBUTTONUP:
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             self.press(self.button_at(event.pos))
 
     def update(self):
@@ -57,7 +60,11 @@ class Game:
         pygame.display.update()
 
     async def run(self):
+        clock = pygame.time.Clock()
         while self.running:
             self.update()
+            # The browser paces frames itself, through the sleep.
+            if sys.platform != "emscripten":
+                clock.tick(FRAME_RATE)
             await asyncio.sleep(0)
         pygame.quit()
