@@ -6,24 +6,28 @@ Created on Nov 14, 2013
 import pygame, random
 from pygame.locals import *
 from sys import exit
+from pathlib import Path
 import asyncio
 
 pygame.init()
 
+# Load assets relative to this file, not the working directory.
+HERE = Path(__file__).resolve().parent
+
 CARD_SIZE = (73, 98)
 CARD_CENTER = (36.5, 49)
-cards_file = 'cards.png'
+cards_file = HERE / 'cards.png'
 
 CARD_BACK_SIZE = (71, 96)
 CARD_BACK_CENTER = (35.5, 48)
-card_backs_file = 'card_back.png'
+card_backs_file = HERE / 'card_back.png'
 
 frame = pygame.display.set_mode((600,525), 0, 32)
 card_backs = pygame.image.load(card_backs_file).convert()
 card_images = pygame.image.load(cards_file).convert()
 
 #mouse_over_sound = pygame.mixer.music.load("sound_effects/multimedia_rollover_078.mp3")
-mouse_over_sound = pygame.mixer.Sound("switch4.wav")
+mouse_over_sound = pygame.mixer.Sound(HERE / "switch4.wav")
 mouse_over_sound.set_volume(.5)
 
 
