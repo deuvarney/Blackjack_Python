@@ -10,13 +10,18 @@ dependencies = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = ["src"]
+markers = ["web: builds the web version and runs it in a browser"]
+addopts = "-m 'not web'"
 
 [dependency-groups]
 dev = [
     "pygbag>=0.9.3",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
+]
+web = [
+    "playwright>=1.66.1",
 ]
 
 [tool.ruff]
