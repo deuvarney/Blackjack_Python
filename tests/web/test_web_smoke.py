@@ -1,4 +1,4 @@
-"""Build the web version and check that it starts in a headless browser.
+"""Build the web version and check that it starts and plays in a headless browser.
 
 Python errors don't reach the browser console by themselves, so src/main.py must send them there
 and log "game: started" (see the skill's references/tooling.md).
@@ -22,6 +22,8 @@ import pytest
 TITLE = "Blackjack"
 SIZE = (600, 525)  # The size passed to pygame.display.set_mode.
 BACKGROUND = (0, 200, 0)  # A colour that fills much of the first screen.
+
+DEAL = (524, 470)  # The middle of the Deal button.
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -76,6 +78,14 @@ def test_web_build_starts(site, tmp_path):
         # frame on screen, so only the console can tell.
         page.wait_for_timeout(2000)
         assert any("game: started" in line for line in console), "main.py doesn't report errors"
+        # Deal a hand. The bankroll is then saved in the browser.
+        page.mouse.click(*DEAL, delay=200)
+        deadline = time.monotonic() + 15
+        while not page.evaluate("localStorage.getItem('blackjack.v1')"):
+            assert time.monotonic() < deadline, "nothing was saved:\n" + "\n".join(console)
+            page.wait_for_timeout(250)
+        page.keyboard.press("s")
+        page.wait_for_timeout(1000)
         errors = [line for line in console if "Traceback" in line]
         assert not errors, "\n".join(errors)
         browser.close()
