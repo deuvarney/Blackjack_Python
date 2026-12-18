@@ -1,43 +1,72 @@
-# Blackjack_Python
+# Blackjack
 
-A Python implementation of the classic Blackjack card game.
+Blackjack in Python and pygame, on the desktop and [in the browser](https://deuvarney.github.io/Blackjack_Python/).
 
-## Concept
+## Play
 
-Blackjack is a popular casino banking game played with one or more decks of 52 cards. The objective is to have a hand value that is closer to 21 than the dealer's hand without exceeding 21. Numbered cards are worth their face value, while face cards (Jack, Queen, King) are worth 10 points. An Ace can be worth either 1 or 11 points, depending on which is more beneficial to the player.
+With [uv](https://docs.astral.sh/uv/) installed:
 
+```sh
+git clone https://github.com/deuvarney/Blackjack_Python.git
+cd Blackjack_Python
+uv run python src/main.py
+```
 
-# Running the Game
-You have two options:
-
-## Option 1: Run the game from the command line
-### Installation
-
-To run the game locally, you'll need to set up a Python environment. Here's how:
-
-**Install Python**: Install Python 3.9 or later from the official website if you haven't already.
-
-**Create Virtual Environment**: Create a new virtual environment using `python -m venv blackjack-env` (replace "blackjack-env" with your preferred name).
-
-**Activate Virtual Environment**: Activate the virtual environment by running `source blackjack-env/bin/activate` on Linux/Mac or `blackjack-env\Scripts\activate` on Windows.
-
-**Install Dependencies**: Install the required dependencies from the `requirements.txt` file using `pip install -r requirements.txt`.
-
-**Clone Repository**: Clone this repository and navigate to the project directory.
-
-**Run Game**: Run the game using `python main.py`.
-
-## Option 2:Play Online If you'd rather not set up a local environment, [play the game online](https://deuvarney.github.io/Blackjack_Python)
+uv fetches Python and the dependencies on the first run.
 
 ## Controls
 
-The game features three buttons:
+Use the mouse, or the keyboard:
 
-* **Deal**: Start a new game by dealing two cards to the player and the dealer.
-* **Hit**: Take an additional card from the deck to try to get closer to 21.
-* **Stand**: Keep the current hand and end the player's turn.
+| Key | Action |
+|---|---|
+| 1, 2, 3 | Add a $5, $25 or $100 chip |
+| Backspace | Clear the bet |
+| Enter or Space | Deal, or start over when broke |
+| H, S | Hit, stand |
+| D, P, R | Double, split, surrender |
+| Y, N | Take or decline insurance |
+| C | Coach on or off |
 
-Use these buttons to play the game and try to beat the dealer's hand!
+While cards are moving, a click or key only hurries them along.
 
+## Table rules
 
-Enjoy playing Blackjack!
+- Six decks, shuffled between rounds once three quarters have been dealt.
+- Blackjack pays 3:2. Insurance pays 2:1.
+- The dealer stands on all 17s, takes a face-down card and checks for blackjack before you act.
+- Double on any two cards, including after a split.
+- Split equal ranks, up to four hands. Split aces get one card each, and 21 after a split is not a blackjack.
+- Surrender half your bet as your first decision.
+- Bets run from $5 to $500. You start with $1,000, saved between sessions, and get a fresh $1,000 if you run out. Leaving mid-hand forfeits the bet.
+
+The coach outlines the move [basic strategy](https://en.wikipedia.org/wiki/Blackjack#Basic_strategy) recommends for these rules and notes when you do something else.
+
+## Develop
+
+```sh
+uv run pytest                    # tests, no window needed
+uv run ruff check .              # lint
+uv run ruff format .             # format
+
+# build the web version and run it in a headless browser
+uv run --group web playwright install chromium
+uv run --group web pytest -m web
+```
+
+Developer mode deals a chosen situation and saves nothing:
+
+```sh
+uv run python src/main.py --seed 7
+uv run python src/main.py --cards 8,6,8,10     # player, dealer, player, dealer, then hits
+```
+
+On the web, add the same to the address: `?seed=7&cards=8,6,8,10`.
+
+## Deploy
+
+Run the **pages** workflow from the repository's Actions tab. It runs the tests, builds with pygbag and publishes to the `gh-pages` branch.
+
+## Credits
+
+Sounds are from [Casino Audio](https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips) by [Kenney](https://kenney.nl), public domain (CC0). Cards are drawn by the game.
