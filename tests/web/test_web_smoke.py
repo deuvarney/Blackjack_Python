@@ -9,6 +9,7 @@ Needs network access (pygbag loads its runtime from a CDN). Run with:
 
 import functools
 import http.server
+import random
 import subprocess
 import sys
 import threading
@@ -18,14 +19,21 @@ from pathlib import Path
 import pygame
 import pytest
 
-# Set these for the game.
-TITLE = "Blackjack"
-SIZE = (600, 525)  # The size passed to pygame.display.set_mode.
-BACKGROUND = (0, 200, 0)  # A colour that fills much of the first screen.
+from blackjack import view
+from blackjack.cards import Shoe
+from blackjack.storage import MemoryStore
+from blackjack.table import Table
 
-DEAL = (524, 470)  # The middle of the Deal button.
+# Set this for the game.
+TITLE = "Blackjack"
 
 ROOT = Path(__file__).resolve().parents[2]
+SIZE = view.SIZE
+DEAL = next(
+    button.rect.center
+    for button in view.buttons(Table(Shoe(random.Random(1)), MemoryStore()))
+    if button.name == "deal"
+)
 
 sync_api = pytest.importorskip("playwright.sync_api")
 pytestmark = pytest.mark.web
@@ -47,16 +55,16 @@ def site():
     server.shutdown()
 
 
-def background_share(page, path):
-    """The share of sampled screen pixels that are close to the background colour."""
+def felt_share(page, path):
+    """The share of sampled screen pixels that look like the table's violet felt."""
     page.screenshot(path=path)
     image = pygame.image.load(str(path))
     points = [(x, y) for x in range(0, SIZE[0], 8) for y in range(0, SIZE[1], 8)]
-    close = sum(
-        all(abs(a - b) <= 8 for a, b in zip(image.get_at(point)[:3], BACKGROUND, strict=True))
-        for point in points
-    )
-    return close / len(points)
+    violet = 0
+    for point in points:
+        red, green, blue = image.get_at(point)[:3]
+        violet += blue > red + 20 and blue > green + 30
+    return violet / len(points)
 
 
 def test_web_build_starts(site, tmp_path):
@@ -69,7 +77,7 @@ def test_web_build_starts(site, tmp_path):
         page.goto(site)
 
         deadline = time.monotonic() + 60
-        while background_share(page, shot) < 0.2:
+        while felt_share(page, shot) < 0.2:
             assert time.monotonic() < deadline, "the game never appeared:\n" + "\n".join(console)
             page.mouse.click(1, 1, delay=200)  # The browser waits for a click before starting.
             page.wait_for_timeout(250)

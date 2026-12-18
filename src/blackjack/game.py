@@ -7,12 +7,12 @@ import sys
 import pygame
 
 from . import assets, storage, view
-from .animation import Animator
+from .animation import PACES, Animator
 from .cards import Shoe
 from .round import Action
 from .rules import RULES
 from .strategy import advise
-from .table import Table
+from .table import CHOICES, Table
 
 FRAME_RATE = 60
 
@@ -33,6 +33,8 @@ KEYS = {
     pygame.K_KP_ENTER: "deal",
     pygame.K_SPACE: "deal",
     pygame.K_c: "coach",
+    pygame.K_m: "mode",
+    pygame.K_ESCAPE: "settings",
 }
 
 
@@ -55,6 +57,9 @@ class Game:
             )
         }
         self.animator = Animator(view.SHOE_POS)
+        self.animator.pace = PACES[self.table.speed]
+        self.menu = False
+        self.confirm_reset = False
         self.dev = dev
         self.note = ""  # The coach's last correction.
         self.mistakes = 0
@@ -62,43 +67,73 @@ class Game:
         self.hovered = None
         self.running = True
 
-    def button_at(self, pos):
-        for button in view.buttons(self.table):
+    def buttons(self, remove=False):
+        return view.buttons(self.table, remove, self.menu, self.confirm_reset)
+
+    def button_at(self, pos, remove=False):
+        for button in self.buttons(remove):
             if button.enabled and button.rect.collidepoint(pos):
                 return button.name
         return None
 
-    def press(self, name):
-        """Press a button by name. Does nothing unless it is on screen and enabled."""
+    def play(self, sound):
+        if self.table.sound:
+            self.sounds[sound].play()
+
+    def press(self, name, remove=False):
+        """Press a button by name. Does nothing unless it is on screen and enabled.
+        remove is Shift: a chip then comes off the bet."""
         table = self.table
         if name == "deal" and table.broke:
             name = "restart"
-        if name not in {button.name for button in view.buttons(table) if button.enabled}:
+        if name == "mode":
+            name = "mode_betting" if table.simple else "mode_simple"
+        if name == "settings" and self.menu:
+            name = "close"
+        shortcut = name == "coach" and not self.menu  # It has a key but no button.
+        if not shortcut and name not in {b.name for b in self.buttons(remove) if b.enabled}:
             return
-        sound = None
-        if name == "coach":
-            table.coach = not table.coach
-            table.save()
-            self.note = ""
+        confirmed, self.confirm_reset = self.confirm_reset, False
+        if name in ("settings", "close"):
+            self.menu = name == "settings"
+        elif name.startswith("set_"):
+            self.configure(*name.removeprefix("set_").rsplit("_", 1))
+        elif name == "reset":
+            if confirmed:
+                table.reset_bankroll()
+                self.menu = False
+            else:
+                self.confirm_reset = True
+        elif name == "coach":
+            self.configure("coach", CHOICES["coach"].index(not table.coach))
+        elif name.startswith("mode_"):
+            table.set_mode(name.removeprefix("mode_"))
+            self.note, self.celebrate = "", False
         elif name.startswith("chip"):
-            table.add_chip(int(name.removeprefix("chip")) * 100)
-            sound = "chip"
+            chip = int(name.removeprefix("chip")) * 100
+            if table.remove_chip(chip) if remove else table.add_chip(chip):
+                self.play("chip")
         elif name == "clear":
             table.clear_bet()
         elif name == "restart":
             table.start_over()
         elif name == "deal":
-            self.note, self.celebrate = "", False
+            self.note = ""
             table.deal()
-            sound = "shuffle" if table.shuffled else None
-            self.celebrate = table.round.over and table.round.net > 0
+            if table.shuffled:
+                self.play("shuffle")
+            self.celebrate = table.round.over and table.round.outcome == "win"
         else:
             self.check(Action(name))
             table.act(Action(name))
-            self.celebrate = table.round.over and table.round.net > 0
-        if sound:
-            self.sounds[sound].play()
+            self.celebrate = table.round.over and table.round.outcome == "win"
         self.sync()
+
+    def configure(self, setting, index):
+        self.table.configure(setting, CHOICES[setting][int(index)])
+        self.animator.pace = PACES[self.table.speed]
+        if setting == "coach":
+            self.note = ""
 
     def check(self, action):
         """With the coach on, note a move that differs from basic strategy."""
@@ -110,6 +145,16 @@ class Game:
             self.mistakes += 1
             words = {"decline": "no insurance"}.get(best.value, best.value)
             self.note = f"Basic strategy: {words}  ·  mistakes: {self.mistakes}"
+
+    @staticmethod
+    def _point(hand):
+        """A pointing hand over things that can be clicked, where the system has one."""
+        try:
+            pygame.mouse.set_cursor(
+                pygame.SYSTEM_CURSOR_HAND if hand else pygame.SYSTEM_CURSOR_ARROW
+            )
+        except pygame.error:
+            pass
 
     def sync(self):
         round_ = self.table.round
@@ -126,29 +171,48 @@ class Game:
             self.running = False
             return
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-            name = None
+            remove = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
+            name = self.button_at(event.pos, remove)
         elif event.type == pygame.KEYDOWN and event.key in KEYS:
+            remove = bool(getattr(event, "mod", 0) & pygame.KMOD_SHIFT)
             name = KEYS[event.key]
         else:
             return
-        if self.animator.busy:
+        if self.animator.busy and not self.menu and name != "settings":
             self.animator.skip()  # The first click or key only hurries the cards.
         else:
-            self.press(name or self.button_at(event.pos))
+            self.press(name, remove)
 
     def update(self, dt=0.0):
         for event in pygame.event.get():
             self.handle(event)
         if self.animator.update(dt):
-            self.sounds["deal"].play()
+            self.play("deal")
         if self.celebrate and not self.animator.busy:
             self.celebrate = False
-            self.sounds["win"].play()
-        hovered = self.button_at(pygame.mouse.get_pos())
-        if hovered and hovered != self.hovered:
-            self.sounds["hover"].play()
+            self.play("win")
+        mouse = pygame.mouse.get_pos()
+        removing = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
+        hovered = self.button_at(mouse, removing)
+        if hovered != self.hovered:
+            if hovered:
+                self.play("hover")
+            self._point(hovered is not None)
         self.hovered = hovered
-        self.view.draw(self.table, self.animator, hovered, self.advice(), self.note, dev=self.dev)
+        self.view.draw(
+            self.table,
+            self.animator,
+            hovered,
+            self.advice(),
+            self.note,
+            dev=self.dev,
+            dt=dt,
+            mouse=mouse,
+            held=pygame.mouse.get_pressed()[0],
+            menu=self.menu,
+            removing=removing,
+            confirming=self.confirm_reset,
+        )
         pygame.display.update()
 
     async def run(self):

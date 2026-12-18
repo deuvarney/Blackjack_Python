@@ -7,9 +7,10 @@ from pathlib import Path
 import pygame
 import pytest
 
-from blackjack import storage, view
+from blackjack import avatars, storage, themes, view
 from blackjack.cards import Card
 from blackjack.game import Game
+from blackjack.hand import Hand
 from blackjack.storage import MemoryStore
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,7 +25,7 @@ def make_game(*stacked, store=None):
 def click(game, name, button=1):
     """Click the middle of the button with this name."""
     game.animator.skip()
-    spot = next(b.rect.center for b in view.buttons(game.table) if b.name == name)
+    spot = next(b.rect.center for b in game.buttons() if b.name == name)
     pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=button, pos=spot))
     game.update()
 
@@ -151,10 +152,10 @@ def test_cards_arrive_one_at_a_time_and_the_hole_card_turns_before_the_dealer_dr
     game.animator.skip()
     game.press("stand")
     hole, drawn = game.table.round.dealer.cards[1:]
-    assert game.animator.look(hole)[1] is False
+    assert not game.animator.look(hole).face_up
     assert game.animator.look(drawn) is None
     game.update(5)
-    assert game.animator.look(hole)[1] is True
+    assert game.animator.look(hole).face_up
     assert game.animator.look(drawn) is not None
     assert not game.animator.busy
 
@@ -167,3 +168,275 @@ def test_the_coach_suggests_and_notes_mistakes(save_file):
     key(game, pygame.K_h)
     assert game.note == "Basic strategy: stand  ·  mistakes: 1"
     assert make_game(store=storage.FileStore(save_file)).table.coach
+
+
+def test_switching_modes_by_mouse_and_keyboard():
+    game = make_game("10", "9", "8", "8")
+    click(game, "mode_simple")
+    assert game.table.simple
+    assert {b.name for b in view.buttons(game.table) if b.enabled} == {
+        "deal",
+        "mode_betting",
+        "settings",
+    }
+    click(game, "deal")
+    shown = {b.name for b in view.buttons(game.table)}
+    assert {"hit", "stand"} <= shown and not shown & {"double", "split", "surrender"}
+    key(game, pygame.K_m)  # Not mid-hand.
+    assert game.table.simple
+    key(game, pygame.K_s)
+    key(game, pygame.K_m)
+    assert not game.table.simple
+
+
+def shift_click(game, name):
+    pygame.key.set_mods(pygame.KMOD_SHIFT)
+    try:
+        click(game, name)
+    finally:
+        pygame.key.set_mods(0)
+
+
+def test_shift_takes_a_chip_off_the_bet():
+    game = make_game()
+    click(game, "chip100")
+    click(game, "chip25")
+    shift_click(game, "chip25")
+    assert game.table.bet == 10_500
+    shift_click(game, "chip100")
+    shift_click(game, "chip25")  # More than is left: nothing happens.
+    assert game.table.bet == 500
+    shift_click(game, "chip5")
+    assert game.table.bet == 0 and not game.table.can_deal()
+
+
+def test_shift_and_a_number_key_takes_a_chip_off():
+    game = make_game()
+    key(game, pygame.K_2)
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_2, mod=pygame.KMOD_LSHIFT))
+    game.update()
+    assert game.table.bet == 500
+
+
+def test_the_shoe_count_drops_one_card_at_a_time():
+    game = make_game("10", "9", "5", "8")
+    full = game.table.shoe.size
+
+    def shown():
+        return len(game.table.shoe.cards) + game.animator.waiting
+
+    game.press("deal")
+    seen = [shown()]
+    for _ in range(200):
+        game.update(0.02)
+        if shown() != seen[-1]:
+            seen.append(shown())
+    assert seen == [full - 1, full - 2, full - 3, full - 4]
+
+
+def test_a_card_can_be_seen_turning():
+    game = make_game("10", "9", "5", "8")
+    game.press("deal")
+    card = game.table.round.dealt[0]
+    turning = 0.0
+    for _ in range(100):
+        game.update(0.02)
+        look = game.animator.look(card)
+        if look and 0 < look.turn < 1:
+            turning += 0.02
+    assert turning > 0.5
+
+
+def test_the_settings_menu_by_mouse_and_keyboard():
+    game = make_game("10", "9", "5", "8")
+    click(game, "settings")
+    assert game.menu
+    click(game, "set_bots_3")
+    click(game, "set_speed_2")
+    click(game, "set_theme_2")
+    click(game, "set_lights_1")
+    click(game, "set_sound_1")
+    table = game.table
+    assert (table.bots, table.speed, table.theme, table.sound) == (3, "fast", "royale", False)
+    assert not table.lights
+    assert game.animator.pace == 0.5
+    key(game, pygame.K_RETURN)  # The table is not listening while the menu is open.
+    assert table.round is None
+    key(game, pygame.K_ESCAPE)
+    assert not game.menu
+    key(game, pygame.K_RETURN)
+    assert len(table.round.others) == 3
+
+
+def test_resetting_the_bankroll_takes_two_presses():
+    store = MemoryStore()
+    store.save({"balance": 5_000})
+    game = make_game(store=store)
+    game.press("settings")
+    game.press("reset")
+    assert game.table.balance == 5_000 and game.confirm_reset
+    game.press("reset")
+    assert game.table.balance == 100_000 and not game.menu
+
+
+def test_rounds_with_a_full_table_draw_without_trouble():
+    game = make_game()
+    game.press("settings")
+    game.press("set_bots_4")
+    game.press("close")
+    for _ in range(12):
+        key(game, pygame.K_RETURN)
+        for _ in range(5):
+            key(game, pygame.K_n)
+            key(game, pygame.K_s)
+        assert game.table.round.over
+        game.update(20)
+
+
+@pytest.mark.parametrize("seat", list(view.SEAT_SPOTS))
+def test_computer_players_cards_are_on_screen(seat):
+    for count in range(1, 12):
+        for x, y in view.seat_positions(seat, count):
+            assert 0 <= x and x + view.CARD_SIZE[0] * view.BOT_SCALE <= view.SIZE[0]
+            assert y >= 0
+
+
+def test_every_face_can_pull_every_expression():
+    make_game()
+    for persona in [*avatars.PEOPLE.values(), avatars.DEALER]:
+        source = avatars.SOURCE_SIZE["dealer" if persona == avatars.DEALER else "seat"]
+        assert [layer.get_size() for layer in avatars.layers(persona.sheet)] == [(source,) * 2] * 3
+        for expression in avatars.EXPRESSIONS:
+            mood = avatars.Mood(1)
+            for gaze in (-1, 0, 1):
+                avatars.portrait(persona, mood.update(gaze * 5.0, expression, gaze))
+
+
+def test_faces_move_in_small_steps():
+    mood = avatars.Mood(1)
+    before = mood.update(0.0, "neutral", -1)
+    biggest = dict.fromkeys(("yaw", "gaze", "curve", "open", "lid"), 0.0)
+    for frame in range(1, 121):
+        pose = mood.update(frame / 60, "surprised", 1)
+        for name in biggest:
+            biggest[name] = max(biggest[name], abs(pose[name] - before[name]))
+        before = pose
+    assert pose["yaw"] > 0.4 and pose["open"] > 0.07  # It gets there,
+    assert biggest["yaw"] < 0.08 and biggest["gaze"] < 0.15  # a little at a time.
+    assert biggest["open"] < 0.008 and biggest["lid"] < 0.05
+
+
+def outside_the_circle(picture):
+    """How many clearly visible pixels of a player's picture lie beyond their frame."""
+    centre = pygame.math.Vector2(picture.get_width() / 2, avatars.MARGIN + avatars.SIZE / 2)
+    return sum(
+        picture.get_at((x, y)).a > 100 and centre.distance_to((x, y)) > avatars.SIZE / 2 + 1.5
+        for x in range(picture.get_width())
+        for y in range(picture.get_height())
+    )
+
+
+def test_a_head_only_leaves_its_frame_when_the_player_leans_in():
+    make_game()
+    mood = avatars.Mood(1)
+    mood.lean_at = 5.0
+    for persona in avatars.PEOPLE.values():
+        pose = mood.update(0.0, "neutral")
+        _, resting = avatars.parts(persona, pose)
+        _, leaning = avatars.parts(persona, {**pose, "pop": 1.0})
+        assert outside_the_circle(resting) == 0
+        assert outside_the_circle(leaning) > 100
+
+
+def test_leaning_in_comes_and_goes_smoothly():
+    mood = avatars.Mood(1)
+    mood.lean_at = 1.0
+    pops = [mood.update(frame / 60, "neutral")["pop"] for frame in range(240)]
+    assert pops[0] == 0 and max(pops) > 0.9 and pops[-1] < 0.1
+    assert max(abs(b - a) for a, b in zip(pops, pops[1:], strict=False)) < 0.07
+
+
+def test_a_reaction_makes_a_player_lean_in_once():
+    mood = avatars.Mood(1)
+    mood.lean_at = 100.0
+    pops = [mood.update(frame / 60, "grin")["pop"] for frame in range(300)]
+    assert max(pops) > 0.9 and pops[-1] < 0.05
+
+
+def test_a_blink_closes_and_opens_gradually():
+    shut = [avatars.blink_amount(frame / 60) for frame in range(15)]
+    assert shut[0] == shut[-1] == 0 and max(shut) > 0.95
+    assert sum(0 < amount < 0.95 for amount in shut) >= 6
+
+
+def test_a_total_is_not_shown_before_its_card_has_turned():
+    game = make_game("10", "9", "5", "8")
+    game.press("deal")
+    up = game.table.round.dealer.cards[0]
+    game.update(0.05)
+    assert not game.animator.settled(up)
+    game.update(5)
+    assert game.animator.settled(up)
+
+
+def test_computer_players_hold_their_cards_in_a_fan():
+    game = make_game("10", "9", "5", "8", "7", "6")
+    game.press("settings")
+    game.press("set_bots_1")
+    game.press("close")
+    game.press("deal")
+    game.animator.skip()
+    first, second = game.table.round.others[0].cards[:2]
+    left, right = game.animator.look(first), game.animator.look(second)
+    assert left.spin > 0 > right.spin  # Turned away from each other.
+    assert 0 < right.pos[0] - left.pos[0] < view.CARD_SIZE[0] * view.BOT_SCALE / 2  # Overlapping.
+    for card in game.table.round.hands[0].cards:
+        assert game.animator.look(card).spin == 0
+
+
+@pytest.mark.parametrize(
+    "ranks, words, colour",
+    [
+        (("A", "6"), "SOFT", view.SOFT),
+        (("10", "6"), "HARD", view.HARD),
+        (("A", "6", "10"), "HARD", view.HARD),
+    ],
+)
+def test_hard_and_soft_totals_are_told_apart_by_colour(ranks, words, colour):
+    hand = Hand([Card.parse(rank) for rank in ranks])
+    (word, small, ink), (number, big, _) = view.total_spans(hand)
+    assert (word, ink, number) == (words, colour, str(hand.value))
+    assert big >= 2 * small
+
+
+@pytest.mark.parametrize("theme", list(themes.THEMES))
+def test_every_theme_plays_a_round_with_and_without_lights(theme):
+    store = MemoryStore()
+    store.save({"theme": theme, "bots": 4})
+    game = make_game(store=store)
+    for lights_on in ("set_lights_0", "set_lights_1"):
+        game.press("settings")
+        game.press(lights_on)
+        game.press("close")
+        game.press("deal")
+        for _ in range(6):
+            game.animator.skip()
+            game.press("decline")
+            game.press("stand")
+        game.update(0.05)
+        game.update(20)
+        assert game.table.round.over
+
+
+def test_a_win_throws_confetti_once_and_it_clears():
+    game = make_game("A", "9", "K", "7")
+    game.press("deal")
+    lights = game.view.lights
+    for _ in range(100):
+        game.update(0.05)
+        if lights.confetti:
+            break
+    assert lights.confetti
+    for _ in range(100):
+        game.update(0.05)
+    assert not lights.confetti

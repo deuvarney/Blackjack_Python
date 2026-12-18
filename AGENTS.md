@@ -21,26 +21,43 @@ src/blackjack/
   round.py           one round as a state machine
   table.py           bankroll, bet and shoe across rounds
   strategy.py        basic strategy chart and advice
+  bots.py            how computer players play
+  themes.py          the colours of each theme
   storage.py         save file or browser storage
   devmode.py         --seed and --cards
   animation.py       card movement over time
-  view.py cardart.py layout and drawing
+  view.py            layout and controls
+  scene.py ui.py     room, table, shoe, shadows, chips, text
+  lights.py          bulbs, lamps, dust and confetti
+  cardart.py         card faces, backs and the 3D turn
+  avatars.py         dealer's and players' portraits and moods
   game.py            input and main loop
-src/assets/          sounds and their licence
+src/assets/          sounds and font with their licences, rendered portraits
+tools/               render_avatars.py makes the portraits (`--group art`)
 tests/               tests/web/ holds the browser smoke test
 docs/ROADMAP.md
 ```
 
 ## Things to know
 
-- `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `strategy.py`, `animation.py` and `devmode.py` must not import pygame.
+- `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `strategy.py`, `bots.py`, `animation.py`, `themes.py` and `devmode.py` must not import pygame.
 - `Round.actions()` is the only source of what is allowed. `act()` ignores anything else, and the interface shows exactly those actions.
+- The window is 1024x768. Cache anything that takes long to draw; the browser is slower than the desktop.
+- Simple mode is a `Round` with `simple=True`: no bet, hit and stand only.
+- Settings live on `Table`: their allowed values in `CHOICES`, a new player's in `DEFAULTS`. Tests set the default number of computer players to 0 so stacked cards land where expected.
+- With computer players the deal goes round the seats from the right of the screen, so stacked cards are not in the plain order above. `--cards` in developer mode turns them off.
+- Show a card's value only after `Animator.settled()` says it has turned over.
 - Money is whole cents. Bets are multiples of $5 so 3:2 and halves stay exact.
 - Stacked cards are listed in deal order: player, dealer up, player, dealer hole, then hits.
 - pygbag bundles everything under `src/`, so tests and tools stay outside it.
 - The browser runs Python 3.12: no newer syntax. Audio must be OGG.
 - A Python error in the browser leaves the last frame on screen. `src/main.py` sends the traceback to the console, which the smoke test reads.
-- The smoke test clicks the Deal button by position. Update it if the button moves.
+- The smoke test finds the Deal button through `view.buttons()` and recognises the table by the violet felt of the default theme.
+- A theme is one entry in `themes.py`; the settings menu picks it up. The menu has room for four.
+- Lights and faces use their own random generators, so they never change the deal.
+- Don't edit the portraits by hand: change `tools/render_avatars.py` and run it. It renders only the still layers: eyes, brows and mouth are drawn each frame by `avatars.py`, which holds the face colours (`FACES`) and expressions.
+- Keep faces moving through the springs in `Mood`; setting a pose value directly makes it jump.
+- A player's head is drawn over the frame, so it can come out of it (`pop`). At rest it must stay inside the circle; a test checks.
 - Changing a table rule means checking `FELT` in `rules.py`, the chart in `strategy.py` and the README.
 
 ## Conventions

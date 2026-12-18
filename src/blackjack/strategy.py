@@ -12,7 +12,7 @@ H hit, S stand, D double or else hit, Ds double or else stand, P split,
 Rh surrender or else hit.
 """
 
-from .round import Action
+from .rules import Action
 
 HARD = {  # Totals of 8 or less hit; 18 or more stand.
     9: "H D D D D H H H H H",

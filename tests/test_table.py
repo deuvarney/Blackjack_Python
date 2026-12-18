@@ -3,6 +3,7 @@ import random
 
 import pytest
 
+from blackjack import table as table_module
 from blackjack.cards import Card, Shoe
 from blackjack.round import Action
 from blackjack.storage import FileStore, MemoryStore
@@ -109,3 +110,108 @@ def test_thousands_of_random_rounds_keep_every_card_and_cent():
         assert len(dealt) == len(round_.dealt) and not dealt & seen
         seen |= dealt
         assert len(game.shoe.cards) == game.shoe.size - len(seen)
+
+
+def test_simple_mode_has_no_money_and_only_hit_and_stand():
+    game = table(stacked=["8", "A", "8", "9", "5"])
+    game.set_mode("simple")
+    assert game.deal()
+    assert game.round.actions() == {Action.HIT, Action.STAND}  # No insurance or split either.
+    game.act(Action.STAND)
+    assert game.score == {"win": 0, "loss": 1, "push": 0}
+    assert game.balance == 100_000
+    assert not game.add_chip(500)
+
+
+def test_simple_mode_counts_wins_and_pushes_and_never_goes_broke():
+    store = MemoryStore()
+    store.save({"balance": 0, "mode": "simple"})
+    game = table(store, stacked=["A", "9", "K", "7", "10", "10", "8", "8"])
+    assert not game.broke
+    game.deal()
+    game.deal()
+    game.act(Action.STAND)
+    assert game.score == {"win": 1, "loss": 0, "push": 1}
+
+
+def test_the_mode_changes_between_hands_only_and_is_saved(tmp_path):
+    store = FileStore(tmp_path / "save.json")
+    game = table(store, stacked=["10", "9", "6", "8"])
+    game.deal()
+    game.set_mode("simple")
+    assert game.mode == "betting"
+    game.act(Action.STAND)
+    game.set_mode("simple")
+    assert (game.mode, game.round) == ("simple", None)
+    assert table(store).mode == "simple"
+
+
+def seated(bots, *stacked, **saved):
+    store = MemoryStore()
+    store.save({"bots": bots, **saved})
+    return table(store, stacked=stacked)
+
+
+def test_computer_players_are_dealt_in_turn_from_the_right():
+    # One on each side: right, you, left, dealer; then the same again.
+    game = seated(2, "10", "2", "9", "7", "10", "3", "8", "K")
+    game.deal()
+    round_ = game.round
+    assert round_.seats == ("right_in", "left_in")
+    assert [c.rank for c in round_.others[0].cards] == ["10", "10"]
+    assert [c.rank for c in round_.hands[0].cards] == ["2", "3"]
+    assert [c.rank for c in round_.others[1].cards][:2] == ["9", "8"]
+
+
+def test_computer_players_follow_basic_strategy_around_your_turn():
+    # Against a 6: the player on your right stands on 12, the one on your left doubles 11.
+    game = seated(2, "10", "10", "6", "6", "2", "10", "5", "K", "9", "7")
+    game.deal()
+    right, left = game.round.others
+    assert right.value == 12 and len(right.cards) == 2
+    assert len(left.cards) == 2  # Not until you have played.
+    game.act(Action.STAND)
+    assert (left.value, len(left.cards)) == (20, 3)
+    assert all(hand.result for hand in game.round.others)
+
+
+def test_the_dealer_draws_for_computer_players_when_you_have_blackjack():
+    game = seated(1, "A", "10", "6", "K", "7", "10", "9")
+    game.deal()
+    assert game.round.over  # Your blackjack; the other seat stood on 17.
+    assert len(game.round.dealer.cards) == 3
+    assert game.balance == 100_750
+
+
+@pytest.mark.parametrize("mode", ["betting", "simple"])
+def test_rounds_with_a_full_table_keep_every_card_and_cent(mode):
+    choose = random.Random(11)
+    game = seated(4, mode=mode)
+    for _ in range(600):
+        game.start_over()
+        if not game.can_deal():
+            game.add_chip(500)
+        before, left = game.balance, len(game.shoe.cards)
+        assert game.deal()
+        while not game.round.over:
+            game.act(choose.choice(sorted(game.round.actions(), key=lambda a: a.value)))
+        round_ = game.round
+        assert len(round_.others) == 4 and all(hand.result for hand in round_.others)
+        assert game.balance == before + round_.net
+        assert len({id(card) for card in round_.dealt}) == len(round_.dealt)
+        if not game.shuffled:
+            assert len(game.shoe.cards) == left - len(round_.dealt)
+
+
+def test_settings_are_saved_and_bad_values_ignored(tmp_path, monkeypatch):
+    monkeypatch.setitem(table_module.DEFAULTS, "bots", 2)
+    store = FileStore(tmp_path / "save.json")
+    store.save({"bots": 9, "speed": "warp", "theme": 3, "sound": "no", "coach": 1})
+    game = table(store)
+    settings = (game.bots, game.speed, game.theme, game.sound, game.coach)
+    assert settings == (2, "normal", "neon", True, False)
+    game.configure("bots", 4)
+    game.configure("theme", "royale")
+    game.configure("speed", "warp")
+    again = table(store)
+    assert (again.bots, again.theme, again.speed) == (4, "royale", "normal")

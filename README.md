@@ -16,21 +16,48 @@ uv fetches Python and the dependencies on the first run.
 
 ## Controls
 
+Choose **Simple** or **Betting** at the top of the window:
+
+- **Simple:** hit or stand and try to beat the dealer. No money; wins, losses and pushes are counted until you quit.
+- **Betting:** the full game, with chips and a saved bankroll.
+
 Use the mouse, or the keyboard:
 
 | Key | Action |
 |---|---|
 | 1, 2, 3 | Add a $5, $25 or $100 chip |
+| Shift + 1, 2, 3 | Take that chip off the bet (also Shift + click on a chip) |
 | Backspace | Clear the bet |
 | Enter or Space | Deal, or start over when broke |
 | H, S | Hit, stand |
 | D, P, R | Double, split, surrender |
 | Y, N | Take or decline insurance |
 | C | Coach on or off |
+| M | Switch between simple play and betting |
+| Esc | Settings |
 
 While cards are moving, a click or key only hurries them along.
 
+The mode can only be changed between hands.
+
+## Settings
+
+The gear at the top right opens them. They are saved between sessions.
+
+- **Computer players:** none to four (two to begin with). They take effect from the next deal.
+- **Card speed:** slow, normal or fast.
+- **Theme:** Neon (to begin with), Classic, Royale or Aurora.
+- **Light show:** the bulbs round the rail, lamps over the felt, drifting dust and confetti on a win. On or off.
+- **Sound** and **Coach:** on or off.
+- **Bankroll:** reset to $1,000, between hands. It asks a second time.
+
+Computer players hold their cards in a fan. Totals are marked **hard** (orange) or **soft** (blue: an ace is counting 11).
+
+Computer players follow basic strategy by their total: they hit, stand, double and surrender, but never split or take insurance. Their results don't affect your money.
+
 ## Table rules
+
+These are the betting rules. Simple play uses the same shoe and dealer, with hit and stand only.
 
 - Six decks, shuffled between rounds once three quarters have been dealt.
 - Blackjack pays 3:2. Insurance pays 2:1.
@@ -69,4 +96,8 @@ Run the **pages** workflow from the repository's Actions tab. It runs the tests,
 
 ## Credits
 
-Sounds are from [Casino Audio](https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips) by [Kenney](https://kenney.nl), public domain (CC0). Cards are drawn by the game.
+Sounds are from [Casino Audio](https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips) by [Kenney](https://kenney.nl), public domain (CC0). The font is [Poppins](https://github.com/itfoundry/Poppins), under the [SIL Open Font License](src/assets/fonts/OFL.txt). Cards, table and lights are drawn by the game. The dealer's and players' heads and shoulders are sculpted and lit by [tools/render_avatars.py](tools/render_avatars.py), and the game draws their eyes, brows and mouths as they move. The tool needs running only when the sculptures change:
+
+```sh
+uv run --group art python tools/render_avatars.py
+```

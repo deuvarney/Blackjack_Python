@@ -10,12 +10,19 @@
 | Assets | Cards drawn in code; CC0 sounds | #15 |
 | Rules | Face-down dealer card and peek; chips and saved bankroll; split, insurance, surrender; six-deck shoe | #16, #17, #21–#23, #25 |
 | Play | Soft and hard totals, reasons for results, keyboard, coach, animations, developer mode | #18–#20, #24, #26 |
+| Play | Larger 2.5D table, perspective card turns, new buttons and type; simple and betting modes | #36 |
+| Play | Up to four computer players with animated faces; settings menu; Shift takes chips off; slower card turns | #37 |
+| Look | Lit 3D-style portraits and a dealer at the table; fanned hands; colour-coded totals; four themes with a light show | #38, #39 |
+| Look | Faces that move smoothly: layered portraits with eyes, brows and mouth drawn live | #38 |
 
 ## Planned
 
 | Change | Size | Issue |
 |---|---|---|
 | Higher-stakes tables that unlock as the bankroll grows | Large | #27 |
+| Improve the look of the dealer and players | Medium | #40 |
+| Add other card games | Large | #41 |
+| Decide whether to move to an engine with real 3D | Medium | #35 |
 
 ## Ideas, not yet filed
 

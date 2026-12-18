@@ -15,7 +15,10 @@ from blackjack.storage import MemoryStore
 def create_game(options):
     if not options.on:
         return Game()
-    return Game(MemoryStore(), random.Random(options.seed), options.cards, dev=True)
+    store = MemoryStore()
+    if options.cards:
+        store.save({"bots": 0})  # So the cards go where the deal order says.
+    return Game(store, random.Random(options.seed), options.cards, dev=True)
 
 
 async def main():
