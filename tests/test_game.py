@@ -1,4 +1,5 @@
 import asyncio
+import math
 import subprocess
 import sys
 import time
@@ -440,3 +441,51 @@ def test_a_win_throws_confetti_once_and_it_clears():
     for _ in range(100):
         game.update(0.05)
     assert not lights.confetti
+
+
+def footprint(position, scale, angle=0.0):
+    """The box a card covers on the table, turned or not."""
+    width, height = view.CARD_SIZE[0] * scale, view.CARD_SIZE[1] * scale
+    turn = math.radians(angle)
+    across = width * abs(math.cos(turn)) + height * abs(math.sin(turn))
+    down = width * abs(math.sin(turn)) + height * abs(math.cos(turn))
+    box = pygame.Rect(0, 0, across, down)
+    box.center = (position[0] + width / 2, position[1] + height / 2)
+    return box
+
+
+def neighbours():
+    """Everything belonging to the computer players sitting closest to you."""
+    boxes = []
+    for seat in ("left_in", "right_in"):
+        face = pygame.Rect(0, 0, avatars.SIZE, avatars.SIZE)
+        face.center = view.SEAT_SPOTS[seat]
+        boxes.append(face)
+        for held in range(2, 7):
+            spots = zip(view.seat_positions(seat, held), view.seat_angles(held), strict=True)
+            boxes += [footprint(spot, view.BOT_SCALE, angle) for spot, angle in spots]
+    return boxes
+
+
+@pytest.mark.parametrize("hands", [1, 2, 3, 4])
+def test_your_cards_stay_clear_of_the_players_beside_you(hands):
+    others = neighbours()
+    for count in range(2, 12):
+        for index in range(hands):
+            scale = view.card_scale(hands, True)
+            for spot in view.card_positions(count, view.PLAYER_Y, hands, index, True):
+                assert footprint(spot, scale).collidelist(others) == -1, (count, index, spot)
+
+
+def test_confetti_does_not_replay_when_the_lights_come_back_on():
+    store = MemoryStore()
+    store.save({"lights": False})
+    game = make_game("A", "9", "K", "7", store=store)
+    game.press("deal")
+    for _ in range(100):
+        game.update(0.05)
+    game.press("settings")
+    game.press("set_lights_0")
+    game.press("close")
+    game.update(0.05)
+    assert not game.view.lights.confetti

@@ -19,12 +19,12 @@ DEALER_Y, PLAYER_Y = 160, 404
 SHOE_POS = (848, 172)
 BAR_Y = 702  # The row of controls under the table.
 PLAY_WIDTH = 760  # Shared between split hands.
-CROWDED_WIDTH = 370  # The same, with computer players either side.
+CROWDED_WIDTH = 344  # For all your cards, with computer players either side.
 # Where each computer player's face is. Their cards sit above it.
 SEAT_SPOTS = {
     "left_out": (130, 454),
-    "left_in": (264, 532),
-    "right_in": (760, 532),
+    "left_in": (250, 532),
+    "right_in": (774, 532),
     "right_out": (894, 454),
 }
 BOT_SCALE = 0.8
@@ -193,7 +193,7 @@ def card_positions(count, y, hands=1, index=0, crowded=False):
     scale = 1.0 if y == DEALER_Y else card_scale(hands, crowded)
     width = CARD_SIZE[0] * scale
     if hands == 1:
-        room = 560 if y == DEALER_Y else 400 if crowded else 720
+        room = 560 if y == DEALER_Y else CROWDED_WIDTH if crowded else 720
         step = min(width + 12, (room - width) / (count - 1)) if count > 1 else 0
         x = MIDDLE - (width + step * (count - 1)) / 2
     else:
@@ -202,7 +202,10 @@ def card_positions(count, y, hands=1, index=0, crowded=False):
         step = 0
         if count > 1:
             step = max(14 * scale, min(36 * scale, (slot - 12 - width) / (count - 1)))
-        x = MIDDLE - area / 2 + slot * index + (slot - width - step * (count - 1)) / 2
+        total = width + step * (count - 1)
+        left = MIDDLE - area / 2
+        # A very long hand may outgrow its share, but never the whole area.
+        x = min(max(left + slot * index + (slot - total) / 2, left), left + area - total)
     return [(x + step * n, y) for n in range(count)]
 
 
@@ -393,7 +396,8 @@ class View:
         self.computer_players(table, animator)
         if table.lights:
             self.lights.air(self.screen, table.theme)
-            self.cheer(table, busy)
+        self.cheer(table, busy)
+        if table.lights:
             self.lights.shower(self.screen)
         if news:
             self.announce(news)
@@ -420,11 +424,14 @@ class View:
             self.menu(table, hovered, confirming, dt, held)
 
     def cheer(self, table, busy):
-        """Set the lights off once, when a finished round can be seen."""
+        """Set the lights off once, when a finished round can be seen. A round that ends with
+        the light show off is not celebrated later."""
         round_ = table.round
         if busy or round_ is None or not round_.over or round_ is self.cheered:
             return
         self.cheered = round_
+        if not table.lights:
+            return
         if round_.outcome == "win":
             blackjack = any(hand.result is Result.BLACKJACK for hand in round_.hands)
             colour = ui.GOLD if blackjack else ui.GOOD

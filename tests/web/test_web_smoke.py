@@ -24,9 +24,6 @@ from blackjack.cards import Shoe
 from blackjack.storage import MemoryStore
 from blackjack.table import Table
 
-# Set this for the game.
-TITLE = "Blackjack"
-
 ROOT = Path(__file__).resolve().parents[2]
 SIZE = view.SIZE
 DEAL = next(
@@ -46,7 +43,7 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 @pytest.fixture(scope="module")
 def site():
-    command = [sys.executable, "-m", "pygbag", "--title", TITLE, "--build", "src/main.py"]
+    command = [sys.executable, "tools/build_web.py"]
     subprocess.run(command, cwd=ROOT, check=True, capture_output=True)
     handler = functools.partial(QuietHandler, directory=str(ROOT / "src" / "build" / "web"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -76,10 +73,10 @@ def test_web_build_starts(site, tmp_path):
         page.on("console", lambda message: console.append(message.text))
         page.goto(site)
 
+        # No click: the page must start the game by itself and clear its loading screen.
         deadline = time.monotonic() + 60
-        while felt_share(page, shot) < 0.2:
+        while page.locator("#splash").is_visible() or felt_share(page, shot) < 0.2:
             assert time.monotonic() < deadline, "the game never appeared:\n" + "\n".join(console)
-            page.mouse.click(1, 1, delay=200)  # The browser waits for a click before starting.
             page.wait_for_timeout(250)
 
         # Give a crash in the first frames time to show up. A crashed game leaves its last

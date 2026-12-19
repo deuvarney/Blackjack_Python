@@ -92,7 +92,9 @@ On the web, add the same to the address: `?seed=7&cards=8,6,8,10`.
 
 ## Deploy
 
-Run the **pages** workflow from the repository's Actions tab. It runs the tests, builds with pygbag and publishes to the `gh-pages` branch.
+Run the **pages** workflow from the repository's Actions tab. It runs the tests, builds with [tools/build_web.py](tools/build_web.py) and publishes to the `gh-pages` branch.
+
+The loading screen is [web/page.tmpl](web/page.tmpl), adapted from [pygbag](https://github.com/pygame-web/pygbag)'s default page (MIT).
 
 ## Credits
 
