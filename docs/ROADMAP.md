@@ -16,15 +16,17 @@
 | Look | Faces that move smoothly: layered portraits with eyes, brows and mouth drawn live | #38 |
 | Fixes | Long hands stay clear of other players; no replayed confetti | #43, #44 |
 | Project | Web page with a loading screen, its own icon and no click to start | #45 |
+| Look | Drawn at the screen's resolution; resizable window and fullscreen | #47 |
 
 ## Planned
 
 | Change | Size | Issue |
 |---|---|---|
 | Higher-stakes tables that unlock as the bankroll grows | Large | #27 |
-| Improve the look of the dealer and players | Medium | #40 |
+| Improve the look of the dealer and players, including sharper art for large screens | Medium | #40 |
 | Add other card games | Large | #41 |
 | Decide whether to move to an engine with real 3D | Medium | #35 |
+| Monitor and improve performance | Medium | #48 |
 
 ## Ideas, not yet filed
 

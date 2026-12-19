@@ -19,15 +19,15 @@ def mix(a, b, share):
     return tuple(round(x + (y - x) * share) for x, y in zip(a, b, strict=True))
 
 
-def text(screen, words, size, colour=WHITE, weight="SemiBold", shadow=False, **place):
-    """Draw words; place is any Rect keyword, such as center=(x, y)."""
+def text(screen, words, size, colour=WHITE, weight="SemiBold", shadow=False, drop=2, **place):
+    """Draw words; place is any Rect keyword, such as center=(x, y). drop is the shadow's."""
     font = assets.font(size, weight)
     image = font.render(words, True, colour)
     rect = image.get_rect(**place)
     if shadow:
         under = font.render(words, True, BLACK)
         under.set_alpha(120)
-        screen.blit(under, rect.move(0, 2))
+        screen.blit(under, rect.move(0, drop))
     screen.blit(image, rect)
     return rect
 
@@ -40,25 +40,26 @@ def gradient(size, top, bottom):
     return surface
 
 
-@functools.cache
-def panel(size, radius, top, bottom, border=None, alpha=255):
-    """A rounded rectangle with a vertical gradient."""
-    big = (size[0] * SMOOTH, size[1] * SMOOTH)
+@functools.lru_cache(maxsize=600)
+def panel(size, radius, top, bottom, border=None, alpha=255, edge=2):
+    """A rounded rectangle with a vertical gradient. edge is the width of its border."""
+    smooth = SMOOTH if size[0] * size[1] < 200_000 else 2  # Big ones are costly to draw.
+    big = (size[0] * smooth, size[1] * smooth)
     surface = pygame.Surface(big, pygame.SRCALPHA)
-    pygame.draw.rect(surface, (255, 255, 255, alpha), surface.get_rect(), 0, radius * SMOOTH)
+    pygame.draw.rect(surface, (255, 255, 255, alpha), surface.get_rect(), 0, radius * smooth)
     surface.blit(gradient(big, top, bottom), (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
     if border:
-        pygame.draw.rect(surface, border, surface.get_rect(), 2 * SMOOTH, radius * SMOOTH)
+        pygame.draw.rect(surface, border, surface.get_rect(), edge * smooth, radius * smooth)
     return pygame.transform.smoothscale(surface, size)
 
 
-@functools.cache
-def shadow(size, radius, alpha=110, blur=10):
-    """A soft shadow, blur pixels larger than size on every side."""
+@functools.lru_cache(maxsize=600)
+def shadow(size, radius, alpha=110, blur=10, soft=7):
+    """A soft shadow, blur pixels larger than size on every side. soft is how far it spreads."""
     full = (size[0] + blur * 2, size[1] + blur * 2)
     surface = pygame.Surface(full, pygame.SRCALPHA)
     pygame.draw.rect(surface, (0, 0, 0, alpha), ((blur, blur), size), 0, radius)
-    small = (max(1, full[0] // 7), max(1, full[1] // 7))
+    small = (max(1, full[0] // soft), max(1, full[1] // soft))
     return pygame.transform.smoothscale(pygame.transform.smoothscale(surface, small), full)
 
 
@@ -102,7 +103,7 @@ def chip(radius, colour):
 def disc(width, colour, label=""):
     """A chip lying on the table, with its thickness, for stacks."""
     smooth = 4
-    w, h, thick = width * smooth, round(width * 0.6) * smooth, 6 * smooth
+    w, h, thick = width * smooth, round(width * 0.6) * smooth, round(width * 6 / 44) * smooth
     surface = pygame.Surface((w, h + thick), pygame.SRCALPHA)
     dark = mix(colour, BLACK, 0.62)
     pygame.draw.ellipse(surface, dark, (0, thick, w, h))

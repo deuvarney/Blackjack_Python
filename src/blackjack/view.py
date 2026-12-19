@@ -334,8 +334,8 @@ def _stacks(amount, chips):
 
 
 class View:
-    def __init__(self, screen):
-        self.screen = screen
+    def __init__(self, canvas):
+        self.canvas = canvas
         self.time = 0.0
         self.hover = {}  # How far into its hover effect each button or card is.
         self.moods = {
@@ -373,21 +373,23 @@ class View:
         busy = animator.busy
         news = None if busy else banner(table)
         self.lights.update(dt)
-        self.screen.blit(scene.backdrop(SIZE, table.theme), (0, 0))
+        canvas = self.canvas
+        canvas.blit(scene.backdrop(SIZE, table.theme, canvas.scale), (0, 0))
         self.dealer(table, animator)
-        self.lights.rail(self.screen, table.theme, table.lights)
+        self.lights.rail(canvas, table.theme, table.lights)
         # The printed rules make way for an announcement in the same place.
         if news is None or news.y >= PLAYER_Y:
-            self.screen.blit(scene.printed_rules(SIZE, table.mode, table.theme), (0, 0))
+            lettering = scene.printed_rules(table.mode, table.theme, canvas.scale)
+            canvas.blit(lettering, scene.LETTERING.topleft)
         if table.lights:
-            self.lights.felt(self.screen, table.theme)
-        back = cardart.back()
+            self.lights.felt(canvas, table.theme)
+        back = cardart.back(canvas.scale)
         on_table = len(table.round.dealt) if table.round else 0
         used = max(0, table.shoe.size - len(table.shoe.cards) - on_table)
-        scene.discards(self.screen, back, used, table.shoe.size)
+        scene.discards(canvas, back, used, table.shoe.size)
         # Cards leave the shoe one at a time, as they are seen to be dealt.
         left = len(table.shoe.cards) + animator.waiting
-        scene.shoe(self.screen, back, left, table.shoe.size, table.shoe.cut)
+        scene.shoe(canvas, back, left, table.shoe.size, table.shoe.cut)
         if not table.simple:
             self.bets(table)
         if table.round:
@@ -395,10 +397,10 @@ class View:
             self.badges(table, animator)
         self.computer_players(table, animator)
         if table.lights:
-            self.lights.air(self.screen, table.theme)
+            self.lights.air(canvas, table.theme)
         self.cheer(table, busy)
         if table.lights:
-            self.lights.shower(self.screen)
+            self.lights.shower(canvas)
         if news:
             self.announce(news)
         self.top_bar(table.theme, note, dev)
@@ -440,23 +442,22 @@ class View:
             self.lights.cheer(table.theme, (MIDDLE, 420), ui.BAD, 0)
 
     def menu(self, table, hovered, confirming, dt, held):
-        dim = pygame.Surface(SIZE, pygame.SRCALPHA)
+        canvas = self.canvas
+        dim = pygame.Surface(canvas.area.size, pygame.SRCALPHA)
         dim.fill((4, 6, 10, 170))
-        self.screen.blit(dim, (0, 0))
-        self.screen.blit(ui.shadow(MENU.size, 24, 170, 22), (MENU.x - 22, MENU.y - 12))
-        self.screen.blit(ui.panel(MENU.size, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146)), MENU)
-        ui.text(self.screen, "SETTINGS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
+        canvas.blit(dim, (0, 0))
+        canvas.shadow(MENU.move(0, 10), 24, 170, 22)
+        canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
+        canvas.text("SETTINGS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
         choices = _menu_buttons(table, confirming)
         labels = [label for _, label, _ in MENU_ROWS] + ["Bankroll"]
         for row, label in enumerate(labels):
             y = MENU_TOP + MENU_GAP * row + 18
-            ui.text(self.screen, label, 15, (206, 214, 228), midleft=(MENU.x + 34, y))
+            canvas.text(label, 15, (206, 214, 228), midleft=(MENU.x + 34, y))
         for setting, _, _ in MENU_ROWS:
             options = [b.rect for b in choices if b.name.startswith(f"set_{setting}_")]
             track = options[0].unionall(options[1:]).inflate(6, 6)
-            self.screen.blit(
-                ui.panel(track.size, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94)), track
-            )
+            canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
         for button in choices:
             on = button.name == hovered
             self.button(button, self._ease("menu " + button.name, on, dt), held and on)
@@ -474,9 +475,9 @@ class View:
                 expression = "neutral"
         pose = self.dealer_mood.update(self.time, expression, look)
         # The table hides everything below the edge of the rail.
-        self.screen.set_clip((0, 0, SIZE[0], scene.RAIL.top + 3))
-        avatars.draw_dealer(self.screen, MIDDLE, scene.RAIL.top + 9, pose)
-        self.screen.set_clip(None)
+        self.canvas.clip((0, 0, SIZE[0], scene.RAIL.top + 3))
+        avatars.draw_dealer(self.canvas, MIDDLE, scene.RAIL.top + 9, pose)
+        self.canvas.clip()
 
     def computer_players(self, table, animator):
         round_ = table.round
@@ -497,7 +498,7 @@ class View:
                     if status[-1][0] == "BLACKJACK":
                         status = [status[-1]]
             pose = mood.update(self.time, expression)
-            avatars.draw(self.screen, persona, centre, pose, ring)
+            avatars.draw(self.canvas, persona, centre, pose, ring)
             lines = [[(persona.name, 13, ui.WHITE)]]
             if status:
                 lines.append(status)
@@ -527,13 +528,13 @@ class View:
             count, crowded = len(round_.hands), bool(round_.others)
             for index, hand in enumerate(round_.hands):
                 centre = (round(hand_centre(index, count, crowded)), 622)
-                scene.bet_spot(self.screen, centre, index == round_.active, (96, 40))
+                scene.bet_spot(self.canvas, centre, index == round_.active, (96, 40))
                 width = (CROWDED_WIDTH if crowded else PLAY_WIDTH) / count
                 self.chip_stacks(hand.bet, chips, centre, min(width, 116))
             return
         # One spot: the bet in play, or the one waiting for the next deal.
         centre = (MIDDLE, 622 if split else 618)
-        scene.bet_spot(self.screen, centre, playing, (158, 34 if split else 56))
+        scene.bet_spot(self.canvas, centre, playing, (158, 34 if split else 56))
         self.chip_stacks(round_.hands[0].bet if playing else table.bet, chips, centre)
         if playing and round_.insurance:
             self.chip_stacks(round_.insurance, chips, (MIDDLE + 116, 622))
@@ -544,10 +545,11 @@ class View:
         for column, (chip, count) in enumerate(stacks):
             colour = ui.CHIP_COLOURS[chip]
             x = centre[0] + (column - (len(stacks) - 1) / 2) * apart
-            self.screen.blit(ui.shadow((42, 22), 11, 130, 5), (x - 23, centre[1] - 7))
+            self.canvas.shadow((x - 18, centre[1] - 2, 42, 22), 11, 130, 5)
             for n in range(count):
-                image = ui.disc(44, colour, money(chip) if n == count - 1 else "")
-                self.screen.blit(image, image.get_rect(midbottom=(x, centre[1] + 16 - n * 5)))
+                label = money(chip) if n == count - 1 else ""
+                image = ui.disc(self.canvas.px(44), colour, label)
+                self.canvas.place(image, midbottom=(x, centre[1] + 16 - n * 5))
 
     def cards(self, round_, animator, mouse, dt):
         under_mouse = None
@@ -565,20 +567,22 @@ class View:
                 continue
             raised = self._ease(id(card), id(card) == under_mouse, dt)
             lift = look.lift * 30 + raised * 12
+            canvas, zoom = self.canvas, self.canvas.scale
             shown, across = card if look.face_up else None, round(CARD_SIZE[0] * look.scale)
-            image = cardart.sized(shown, across)
-            width, height = image.get_size()
+            image = cardart.sized(shown, across, zoom)
+            width, height = across, round(across * CARD_SIZE[1] / CARD_SIZE[0])
+            flat = image.get_size()
             wide = 1.0
             scale = 1 + lift / 260
             if 0 < look.turn < 1:
                 wide = max(0.12, abs(math.cos(look.turn * math.pi)))
                 image = cardart.turned(image, look.turn)
             if look.spin and wide == 1.0 and scale == 1:
-                image = cardart.tilted(shown, across, look.spin)  # At rest in a fan.
+                image = cardart.tilted(shown, across, look.spin, zoom)  # At rest in a fan.
             elif look.spin or scale != 1:
                 image = pygame.transform.rotozoom(image, look.spin, scale)
             x, y = look.pos
-            cast = ui.shadow((width, height), 9, 120, 9)
+            cast = ui.shadow(flat, canvas.px(9), 120, canvas.px(9), max(2, canvas.px(7)))
             if look.spin and wide == 1.0:
                 cast = pygame.transform.rotate(cast, look.spin)
             if wide < 1:
@@ -586,28 +590,32 @@ class View:
                     cast, (round(cast.get_width() * wide), cast.get_height())
                 )
             under = (x + width / 2 + 3 + lift * 0.5, y + height / 2 + 6 + lift * 0.4)
-            self.screen.blit(cast, cast.get_rect(center=under))
-            self.screen.blit(image, image.get_rect(center=(x + width / 2, y + height / 2 - lift)))
+            canvas.place(cast, center=under)
+            canvas.place(image, center=(x + width / 2, y + height / 2 - lift))
 
     def badge(self, centre, lines, border=None):
         """A small dark label. Each line is a list of (words, size, colour), side by side."""
+        canvas = self.canvas
         rows = []
         for spans in lines:
-            fonts = [ui.assets.font(size, "Bold") for _, size, _ in spans]
-            widths = [font.size(span[0])[0] for font, span in zip(fonts, spans, strict=True)]
+            fonts = [canvas.font(size, "Bold") for _, size, _ in spans]
+            widths = [
+                font.size(span[0])[0] / canvas.scale
+                for font, span in zip(fonts, spans, strict=True)
+            ]
             rows.append((spans, fonts, widths, max(size for _, size, _ in spans) + 5))
         wide = max(sum(widths) + 6 * (len(widths) - 1) for _, _, widths, _ in rows)
-        box = pygame.Rect(0, 0, wide + 24, sum(row[3] for row in rows) + 6)
+        box = pygame.Rect(0, 0, round(wide) + 24, sum(row[3] for row in rows) + 6)
         box.midtop = (round(centre[0]), round(centre[1]))
-        image = ui.panel(box.size, 13, (26, 32, 44), (12, 15, 24), border or (84, 98, 120), 236)
-        self.screen.blit(image, box)
+        canvas.panel(box, 13, (26, 32, 44), (12, 15, 24), border or (84, 98, 120), 236)
         y = box.y + 3
         for spans, fonts, widths, height in rows:
             x = box.centerx - (sum(widths) + 6 * (len(widths) - 1)) / 2
             tallest = max(fonts, key=lambda font: font.get_ascent())
-            base = y + height / 2 - tallest.get_height() / 2 + tallest.get_ascent()
+            base = y + height / 2 + (tallest.get_ascent() - tallest.get_height() / 2) / canvas.scale
             for (words, _, colour), font, width in zip(spans, fonts, widths, strict=True):
-                self.screen.blit(font.render(words, True, colour), (x, base - font.get_ascent()))
+                top = base - font.get_ascent() / canvas.scale
+                canvas.blit(font.render(words, True, colour), (x, top))
                 x += width + 6
             y += height
 
@@ -644,36 +652,35 @@ class View:
             self.badge((hand_centre(index, len(hands), crowded), below), lines, border)
 
     def announce(self, news):
-        headline = ui.assets.font(30, "Bold").size(news.headline)[0]
-        detail = ui.assets.font(15).size(news.detail)[0] if news.detail else 0
-        box = pygame.Rect(0, 0, max(300, headline + 64, detail + 56), 70 if news.detail else 52)
+        canvas = self.canvas
+        headline = canvas.width_of(news.headline, 30, "Bold")
+        detail = canvas.width_of(news.detail, 15) if news.detail else 0
+        width = round(max(300, headline + 64, detail + 56))
+        box = pygame.Rect(0, 0, width, 70 if news.detail else 52)
         box.center = (MIDDLE, news.y)
-        self.screen.blit(ui.shadow(box.size, 18, 140, 14), (box.x - 14, box.y - 8))
-        self.screen.blit(
-            ui.panel(box.size, 18, (30, 37, 52), (11, 14, 22), (110, 126, 150), 236), box
-        )
+        canvas.shadow(box.move(0, 6), 18, 140, 14)
+        canvas.panel(box, 18, (30, 37, 52), (11, 14, 22), (110, 126, 150), 236)
         top = box.y + 25 if news.detail else box.centery + 1
-        ui.text(self.screen, news.headline, 30, news.colour, "Bold", center=(MIDDLE, top))
+        canvas.text(news.headline, 30, news.colour, "Bold", center=(MIDDLE, top))
         if news.detail:
-            ui.text(self.screen, news.detail, 15, (206, 214, 228), center=(MIDDLE, box.bottom - 18))
+            canvas.text(news.detail, 15, (206, 214, 228), center=(MIDDLE, box.bottom - 18))
 
     # The controls
 
     def top_bar(self, theme, note, dev):
+        canvas = self.canvas
         accent = THEMES[theme].accent
         pulse = 0.75 + 0.25 * math.sin(self.time * 1.6)
         halo = tuple(c // 8 * 8 for c in ui.mix(ui.BLACK, accent, 0.34 * pulse))
-        lights.add(self.screen, lights.glow(260, 80, halo), (124, 32))
-        logo = ui.text(
-            self.screen, "BLACKJACK", 24, ui.WHITE, "Bold", shadow=True, midleft=(52, 31)
-        )
-        cardart.suit_shape(self.screen, "S", (32, 30), 22, ui.mix(accent, ui.WHITE, 0.25))
+        lights.add(canvas, (124, 32), 260, 80, halo)
+        logo = canvas.text("BLACKJACK", 24, ui.WHITE, "Bold", shadow=True, midleft=(52, 31))
+        canvas.suit("S", (32, 30), 22, ui.mix(accent, ui.WHITE, 0.25))
         if dev:
-            ui.text(self.screen, "DEV: nothing is saved", 9, ui.BAD, topleft=(logo.x, 47))
+            canvas.text("DEV: nothing is saved", 9, ui.BAD, topleft=(logo.x, 47))
         if note:
-            ui.text(self.screen, note, 13, ui.AMBER, midleft=(24, 84))
+            canvas.text(note, 13, ui.AMBER, midleft=(24, 84))
         track = pygame.Rect(761, 11, 194, 40)
-        self.screen.blit(ui.panel(track.size, 20, (10, 13, 20), (18, 23, 33), (62, 74, 94)), track)
+        canvas.panel(track, 20, (10, 13, 20), (18, 23, 33), (62, 74, 94))
 
     def money(self, table, busy):
         if table.simple:
@@ -690,18 +697,21 @@ class View:
             left, right = ("BANKROLL", money(balance)), ("BET", money(bet))
         for x, (label, value) in ((16, left), (828, right)):
             box = pygame.Rect(x, BAR_Y - 4, 180, 62)
-            self.screen.blit(ui.panel(box.size, 14, (30, 37, 50), (19, 24, 34), (58, 70, 90)), box)
-            ui.text(self.screen, label, 10, ui.MUTED, midtop=(box.centerx, box.y + 7))
-            ui.text(self.screen, value, 22, ui.WHITE, "Bold", midtop=(box.centerx, box.y + 22))
+            self.canvas.panel(box, 14, (30, 37, 50), (19, 24, 34), (58, 70, 90))
+            self.canvas.text(label, 10, ui.MUTED, midtop=(box.centerx, box.y + 7))
+            self.canvas.text(value, 22, ui.WHITE, "Bold", midtop=(box.centerx, box.y + 22))
 
     def glow(self, rect):
+        canvas = self.canvas
         pulse = 0.5 + 0.5 * math.sin(self.time * 4)
         for spread, alpha in ((8, 40), (4, 90), (0, 255)):
             area = rect.inflate(spread, spread)
-            ring = pygame.Surface(area.size, pygame.SRCALPHA)
+            ring = pygame.Surface(canvas.box(area).size, pygame.SRCALPHA)
             strength = round(alpha * (0.65 + 0.35 * pulse))
-            pygame.draw.rect(ring, (*ui.GOLD, strength), ring.get_rect(), 3, 16 + spread // 2)
-            self.screen.blit(ring, area)
+            colour = (*ui.GOLD, strength)
+            radius = canvas.px(16 + spread // 2)
+            pygame.draw.rect(ring, colour, ring.get_rect(), canvas.px(3), radius)
+            canvas.blit(ring, area.topleft)
 
     def button(self, button, level, held=False):
         """level is how hovered the button is, 0 to 1."""
@@ -716,82 +726,69 @@ class View:
             self.push_button(button, level, held)
 
     def push_button(self, button, level, held):
-        rect = button.rect
+        canvas, rect = self.canvas, button.rect
         if not button.enabled:
-            flat = ui.panel(rect.size, 13, (38, 45, 58), (33, 39, 51), (52, 62, 80))
-            self.screen.blit(flat, rect.move(0, 3))
-            ui.text(
-                self.screen,
-                button.label,
-                17,
-                (98, 108, 126),
-                center=(rect.centerx, rect.centery + 3),
-            )
+            canvas.panel(rect.move(0, 3), 13, (38, 45, 58), (33, 39, 51), (52, 62, 80))
+            canvas.text(button.label, 17, (98, 108, 126), center=(rect.centerx, rect.centery + 3))
             return
         base = ui.mix(button.colour, ui.WHITE, level * 0.16)
         rise = 2 if held else -round(level * 4)
-        self.screen.blit(
-            ui.shadow(rect.size, 13, 90 + round(level * 70), 10), (rect.x - 10, rect.y - 2)
-        )
+        canvas.shadow(rect.move(0, 8), 13, 90 + round(level * 70), 10)
         side = ui.mix(button.colour, ui.BLACK, 0.45)
-        self.screen.blit(ui.panel(rect.size, 13, side, side), rect.move(0, 6))
+        canvas.panel(rect.move(0, 6), 13, side, side)
         face = rect.move(0, rise)
         if level:  # A halo in the button's own colour.
             light = ui.mix(button.colour, ui.WHITE, 0.45)
             for spread, alpha in ((14, 36), (8, 70), (3, 150)):
-                halo = ui.panel(
-                    face.inflate(spread, spread).size,
-                    13 + spread // 2,
-                    light,
-                    light,
-                    alpha=round(alpha * level),
-                )
-                self.screen.blit(halo, halo.get_rect(center=face.center))
+                halo = face.inflate(spread, spread)
+                canvas.panel(halo, 13 + spread // 2, light, light, alpha=round(alpha * level))
         top, bottom = ui.mix(base, ui.WHITE, 0.2), ui.mix(base, ui.BLACK, 0.12)
-        self.screen.blit(ui.panel(rect.size, 13, top, bottom, ui.mix(base, ui.WHITE, 0.34)), face)
-        ui.text(self.screen, button.label, 17, ui.WHITE, shadow=True, center=face.center)
+        canvas.panel(face, 13, top, bottom, ui.mix(base, ui.WHITE, 0.34))
+        canvas.text(button.label, 17, ui.WHITE, shadow=True, center=face.center)
         if button.key and len(button.key) == 1:
             cap = pygame.Rect(face.right - 21, face.y + 5, 16, 16)
-            self.screen.blit(ui.panel(cap.size, 4, side, side, alpha=170), cap)
-            ui.text(self.screen, button.key, 10, ui.WHITE, center=cap.center)
+            canvas.panel(cap, 4, side, side, alpha=170)
+            canvas.text(button.key, 10, ui.WHITE, center=cap.center)
 
     def chip_button(self, button, level):
-        rect = button.rect
+        canvas, rect = self.canvas, button.rect
         colour = button.colour if button.enabled else (52, 60, 74)
         level = level if button.enabled else 0.0
         centre = (rect.centerx, rect.centery - round(level * 7))
-        cast = ui.shadow((rect.w - 8, rect.h - 8), 30, 120 - round(level * 40), 8)
-        self.screen.blit(cast, cast.get_rect(center=(rect.centerx, rect.centery + 5 + level * 3)))
+        size = (canvas.px(rect.w - 8), canvas.px(rect.h - 8))
+        alpha, soft = 120 - round(level * 40), max(2, canvas.px(7))
+        cast = ui.shadow(size, canvas.px(30), alpha, canvas.px(8), soft)
+        canvas.place(cast, center=(rect.centerx, rect.centery + 5 + level * 3))
         if level:
-            halo = pygame.Surface((82, 82), pygame.SRCALPHA)
-            pygame.draw.circle(halo, (*ui.GOLD, round(230 * level)), (41, 41), 37, 3)
-            self.screen.blit(halo, halo.get_rect(center=centre))
-        image = ui.chip(32, colour)
-        self.screen.blit(image, image.get_rect(center=centre))
+            halo = pygame.Surface((canvas.px(82),) * 2, pygame.SRCALPHA)
+            middle = (halo.get_width() / 2,) * 2
+            ring = (*ui.GOLD, round(230 * level))
+            pygame.draw.circle(halo, ring, middle, canvas.px(37), canvas.px(3))
+            canvas.place(halo, center=centre)
+        canvas.place(ui.chip(canvas.px(32), colour), center=centre)
         ink = ui.WHITE if button.enabled else (118, 128, 146)
-        ui.text(self.screen, button.label, 13, ink, "Bold", shadow=True, center=centre)
+        canvas.text(button.label, 13, ink, "Bold", shadow=True, center=centre)
 
     def segment(self, button, level):
-        rect = button.rect
+        canvas, rect = self.canvas, button.rect
         if button.selected:
             blue = button.colour if not level else ui.mix(button.colour, ui.WHITE, 0.1)
-            image = ui.panel(rect.size, 17, ui.mix(blue, ui.WHITE, 0.14), blue)
-            self.screen.blit(image, rect)
+            canvas.panel(rect, 17, ui.mix(blue, ui.WHITE, 0.14), blue)
         elif level:
-            self.screen.blit(ui.panel(rect.size, 17, (52, 62, 84), (42, 50, 70)), rect)
+            canvas.panel(rect, 17, (52, 62, 84), (42, 50, 70))
         ink = ui.WHITE if button.selected else ui.mix(ui.MUTED, ui.WHITE, level)
         if not button.enabled and not button.selected:
             ink = (86, 96, 114)
-        ui.text(self.screen, button.label, 14, ink, center=rect.center)
+        canvas.text(button.label, 14, ink, center=rect.center)
 
     def gear(self, button, level):
-        rect = button.rect
+        canvas, rect = self.canvas, button.rect
         tone = ui.mix((24, 30, 43), (58, 70, 96), level)
-        self.screen.blit(ui.panel(rect.size, 12, tone, tone, (62, 74, 94)), rect)
+        canvas.panel(rect, 12, tone, tone, (62, 74, 94))
         x, y = rect.center
         for n in range(8):
             angle = n * math.tau / 8 + level * 0.6  # It turns a little under the mouse.
             end = (x + math.cos(angle) * 11, y + math.sin(angle) * 11)
-            pygame.draw.line(self.screen, ui.WHITE, (x, y), end, 4)
-        pygame.draw.circle(self.screen, ui.WHITE, (x, y), 8)
-        pygame.draw.circle(self.screen, tone, (x, y), 3)
+            canvas.line(ui.WHITE, (x, y), end, 4)
+        canvas.circle(ui.WHITE, (x, y), 8)
+        canvas.circle(tone, (x, y), 3)

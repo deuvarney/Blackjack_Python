@@ -336,91 +336,94 @@ def _disc(surface, centre, radius):
     pygame.draw.circle(surface, (255, 255, 255, 255), centre, radius)
 
 
-@functools.cache
+@functools.lru_cache(maxsize=8)
 def _circle(size):
     big = pygame.Surface((size * 4, size * 4), pygame.SRCALPHA)
     _disc(big, (size * 2, size * 2), size * 2)
     return pygame.transform.smoothscale(big, (size, size))
 
 
-@functools.cache
-def _window(reach):
-    """Where the head may show: the circle, and above its middle out to reach pixels."""
-    width, height = SIZE + 2 * MARGIN, SIZE + MARGIN
+@functools.lru_cache(maxsize=200)
+def _window(reach, scale=1.0):
+    """Where the head may show: the circle, and above its middle out to reach units."""
+    width, height = round((SIZE + 2 * MARGIN) * scale), round((SIZE + MARGIN) * scale)
     big = pygame.Surface((width * 4, height * 4), pygame.SRCALPHA)
-    centre = (width * 2, (MARGIN + SIZE / 2) * 4)
+    centre = (width * 2, (MARGIN + SIZE / 2) * scale * 4)
     big.set_clip((0, 0, width * 4, centre[1]))
-    _disc(big, centre, reach * 4)
+    _disc(big, centre, reach * scale * 4)
     big.set_clip(None)
-    _disc(big, centre, SIZE * 2)
+    _disc(big, centre, SIZE * scale * 2)
     return pygame.transform.smoothscale(big, (width, height))
 
 
-@functools.cache
-def _ring(size, colour):
-    big = pygame.Surface(((size + 12) * 4, (size + 12) * 4), pygame.SRCALPHA)
-    middle = (big.get_width() / 2, big.get_height() / 2)
-    pygame.draw.circle(big, (24, 18, 14), middle, (size / 2 + 4) * 4, 12)
-    pygame.draw.circle(big, colour, middle, (size / 2 + 2) * 4, 12)
-    return pygame.transform.smoothscale(big, (size + 12, size + 12))
+@functools.lru_cache(maxsize=32)
+def _ring(colour, scale):
+    size, out = SIZE * scale, round((SIZE + 12) * scale)
+    big = pygame.Surface((out * 4, out * 4), pygame.SRCALPHA)
+    middle = (out * 2, out * 2)
+    line = round(3 * scale * 4)
+    pygame.draw.circle(big, (24, 18, 14), middle, size * 2 + 16 * scale, line)
+    pygame.draw.circle(big, colour, middle, size * 2 + 8 * scale, line)
+    return pygame.transform.smoothscale(big, (out, out))
 
 
-def parts(persona, pose):
-    """A player at screen size: the round background, and the head to lay over its frame.
-    The head's picture is MARGIN wider than the circle on each side and above."""
+def parts(persona, pose, scale=1.0):
+    """A player at scale: the round background, and the head to lay over its frame. The head's
+    picture is MARGIN units wider than the circle on each side and above."""
     pop = max(0.0, min(1.0, pose["pop"]))
     still, head, spot = _figure(persona, pose, pop)
+    size = round(SIZE * scale)
     left = (still.get_width() - CROP) // 2
-    behind = pygame.transform.smoothscale(still.subsurface((left, 0, CROP, CROP)), (SIZE, SIZE))
-    behind.blit(_circle(SIZE), (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    behind = pygame.transform.smoothscale(still.subsurface((left, 0, CROP, CROP)), (size, size))
+    behind.blit(_circle(size), (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
 
     edge = round(MARGIN * CROP / SIZE)  # The margin, in the layers' pixels.
     canvas = pygame.Surface((CROP + 2 * edge, CROP + edge), pygame.SRCALPHA)
     canvas.blit(head, spot.move(edge - left, edge))
-    front = pygame.transform.smoothscale(canvas, (SIZE + 2 * MARGIN, SIZE + MARGIN))
-    reach = round((SIZE / 2 + MARGIN * pop) * 2) / 2
-    front.blit(_window(reach), (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    window = _window(round((SIZE / 2 + MARGIN * pop) * 2) / 2, scale)
+    front = pygame.transform.smoothscale(canvas, window.get_size())
+    front.blit(window, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
     return behind, front
 
 
-def portrait(persona, pose):
-    """The picture at screen size, without a frame. The dealer is cut out."""
+def portrait(persona, pose, scale=1.0):
+    """The picture at scale, without a frame. The dealer is cut out."""
     if persona == DEALER:
-        return pygame.transform.smoothscale(compose(persona, pose), (DEALER_SIZE, DEALER_SIZE))
-    behind, front = parts(persona, pose)
+        size = round(DEALER_SIZE * scale)
+        return pygame.transform.smoothscale(compose(persona, pose), (size, size))
+    behind, front = parts(persona, pose, scale)
     picture = pygame.Surface(front.get_size(), pygame.SRCALPHA)
-    picture.blit(behind, (MARGIN, MARGIN))
+    picture.blit(behind, (round(MARGIN * scale),) * 2)
     picture.blit(front, (0, 0))
     return picture
 
 
-def _cast(front):
+def _cast(front, scale):
     """The soft shadow the head throws when it comes forward."""
     size = front.get_size()
     shade = front.copy()
     shade.fill((0, 0, 0, 150), special_flags=pygame.BLEND_RGBA_MULT)
-    small = pygame.transform.smoothscale(shade, (size[0] // 4, size[1] // 4))
+    blur = max(2, round(4 * scale))
+    small = pygame.transform.smoothscale(shade, (size[0] // blur, size[1] // blur))
     return pygame.transform.smoothscale(small, size)
 
 
-def draw(screen, persona, centre, pose, ring):
+def draw(canvas, persona, centre, pose, ring):
     """A computer player. The frame stays put and the person moves inside it, or out of it."""
     x, y = centre
-    screen.blit(ui.shadow((SIZE, SIZE), SIZE // 2, 140, 10), (x - SIZE / 2 - 10, y - SIZE / 2 - 4))
-    behind, front = parts(persona, pose)
-    screen.blit(behind, (x - SIZE // 2, y - SIZE // 2))
-    frame = _ring(SIZE, ring)
-    screen.blit(frame, frame.get_rect(center=centre))
-    spot = pygame.Rect((x - SIZE // 2 - MARGIN, y - SIZE // 2 - MARGIN), front.get_size())
+    canvas.shadow((x - SIZE / 2, y - SIZE / 2 + 6, SIZE, SIZE), SIZE // 2, 140, 10)
+    behind, front = parts(persona, pose, canvas.scale)
+    canvas.blit(behind, (x - SIZE // 2, y - SIZE // 2))
+    canvas.place(_ring(ring, canvas.scale), center=centre)
+    spot = (x - SIZE // 2 - MARGIN, y - SIZE // 2 - MARGIN)
     pop = pose["pop"]
     if pop > 0.02:
-        shade = _cast(front)
+        shade = _cast(front, canvas.scale)
         shade.set_alpha(round(255 * min(1.0, pop)))
-        screen.blit(shade, spot.move(3, 5))
-    screen.blit(front, spot)
+        canvas.blit(shade, (spot[0] + 3, spot[1] + 5))
+    canvas.blit(front, spot)
 
 
-def draw_dealer(screen, x, bottom, pose):
+def draw_dealer(canvas, x, bottom, pose):
     """The dealer stands behind the table."""
-    image = portrait(DEALER, pose)
-    screen.blit(image, image.get_rect(midbottom=(x, bottom)))
+    canvas.place(portrait(DEALER, pose, canvas.scale), midbottom=(x, bottom))

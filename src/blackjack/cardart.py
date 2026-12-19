@@ -66,96 +66,108 @@ def suit_shape(surface, suit, centre, size, ink=None):
         polygon((0, 0), (0.18, 0.5), (-0.18, 0.5))
 
 
-def _blank():
-    big = (SIZE[0] * SCALE, SIZE[1] * SCALE)
+def _blank(k):
+    big = (round(SIZE[0] * k), round(SIZE[1] * k))
     surface = pygame.Surface(big, pygame.SRCALPHA)
-    pygame.draw.rect(surface, (255, 255, 255, 255), surface.get_rect(), 0, 9 * SCALE)
+    pygame.draw.rect(surface, (255, 255, 255, 255), surface.get_rect(), 0, round(9 * k))
     paper = ui.gradient(big, WHITE, (232, 232, 228))
     surface.blit(paper, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-    pygame.draw.rect(surface, EDGE, surface.get_rect(), SCALE, 9 * SCALE)
+    pygame.draw.rect(surface, EDGE, surface.get_rect(), round(k), round(9 * k))
     return surface
 
 
-@functools.cache
-def face(card: Card):
-    surface = _blank()
+def _shrunk(surface, scale):
+    return pygame.transform.smoothscale(surface, (round(SIZE[0] * scale), round(SIZE[1] * scale)))
+
+
+@functools.lru_cache(maxsize=256)
+def face(card: Card, scale=1.0):
+    """A card's face at scale times SIZE."""
+    k = SCALE * scale  # Drawn this much larger than SIZE, then shrunk.
+    surface = _blank(k)
     width, height = surface.get_size()
-    index = assets.font(19 * SCALE, "Bold").render(card.rank, True, colour(card.suit))
-    corner = pygame.Surface((24 * SCALE, 40 * SCALE), pygame.SRCALPHA)
-    corner.blit(index, index.get_rect(midtop=(corner.get_width() / 2, -3 * SCALE)))
-    suit_shape(corner, card.suit, (corner.get_width() / 2, 31 * SCALE), 13 * SCALE)
-    surface.blit(corner, (2 * SCALE, 6 * SCALE))
-    surface.blit(pygame.transform.rotate(corner, 180), (width - 26 * SCALE, height - 46 * SCALE))
+    index = assets.font(round(19 * k), "Bold").render(card.rank, True, colour(card.suit))
+    corner = pygame.Surface((round(24 * k), round(40 * k)), pygame.SRCALPHA)
+    corner.blit(index, index.get_rect(midtop=(corner.get_width() / 2, -round(3 * k))))
+    suit_shape(corner, card.suit, (corner.get_width() / 2, round(31 * k)), round(13 * k))
+    surface.blit(corner, (round(2 * k), round(6 * k)))
+    surface.blit(
+        pygame.transform.rotate(corner, 180), (width - round(26 * k), height - round(46 * k))
+    )
 
     if card.rank == "A":
-        pygame.draw.circle(surface, (222, 222, 218), (width / 2, height / 2), 30 * SCALE, SCALE)
-        suit_shape(surface, card.suit, (width / 2, height / 2), 42 * SCALE)
+        pygame.draw.circle(
+            surface, (222, 222, 218), (width / 2, height / 2), round(30 * k), round(k)
+        )
+        suit_shape(surface, card.suit, (width / 2, height / 2), round(42 * k))
     elif card.rank in PIPS:
         for x, y in PIPS[card.rank]:
-            suit_shape(surface, card.suit, (x * width, y * height), 17 * SCALE)
+            suit_shape(surface, card.suit, (x * width, y * height), round(17 * k))
     else:
-        _court(surface, card)
-    return pygame.transform.smoothscale(surface, SIZE)
+        _court(surface, card, k)
+    return _shrunk(surface, scale)
 
 
-def _court(surface, card):
+def _court(surface, card, k):
     width, height = surface.get_size()
-    frame = pygame.Rect(0, 0, 50 * SCALE, 100 * SCALE)
+    frame = pygame.Rect(0, 0, round(50 * k), round(100 * k))
     frame.center = (width // 2, height // 2)
     tint = (132, 30, 48) if card.suit in "HD" else ROYAL
     surface.blit(
         ui.gradient(frame.size, ui.mix(tint, WHITE, 0.14), ui.mix(tint, BLACK, 0.3)), frame
     )
-    pygame.draw.rect(surface, GOLD, frame, 2 * SCALE)
-    pygame.draw.rect(surface, GOLD, frame.inflate(-8 * SCALE, -8 * SCALE), SCALE)
+    pygame.draw.rect(surface, GOLD, frame, round(2 * k))
+    pygame.draw.rect(surface, GOLD, frame.inflate(-round(8 * k), -round(8 * k)), round(k))
     # A crown for the king and queen, a cap for the jack.
-    left, right = frame.left + 10 * SCALE, frame.right - 10 * SCALE
-    top = frame.top + 10 * SCALE
-    base = top + 19 * SCALE
+    left, right = frame.left + round(10 * k), frame.right - round(10 * k)
+    top = frame.top + round(10 * k)
+    base = top + round(19 * k)
     peaks = {"K": 3, "Q": 5, "J": 1}[card.rank]
     step = (right - left) / peaks
     crown = [(left, base)]
     for n in range(peaks):
-        crown += [(left + step * n, top + 6 * SCALE), (left + step * (n + 0.5), top)]
-    crown += [(right, top + 6 * SCALE), (right, base)]
+        crown += [(left + step * n, top + round(6 * k)), (left + step * (n + 0.5), top)]
+    crown += [(right, top + round(6 * k)), (right, base)]
     pygame.draw.polygon(surface, GOLD, crown)
-    letter = assets.font(34 * SCALE, "Bold").render(card.rank, True, WHITE)
-    surface.blit(letter, letter.get_rect(center=(width / 2, height / 2 + 4 * SCALE)))
-    suit_shape(surface, card.suit, (width / 2, frame.bottom - 17 * SCALE), 19 * SCALE, GOLD)
+    letter = assets.font(round(34 * k), "Bold").render(card.rank, True, WHITE)
+    surface.blit(letter, letter.get_rect(center=(width / 2, height / 2 + round(4 * k))))
+    suit_shape(surface, card.suit, (width / 2, frame.bottom - round(17 * k)), round(19 * k), GOLD)
 
 
-@functools.cache
-def back():
-    surface = _blank()
+@functools.lru_cache(maxsize=8)
+def back(scale=1.0):
+    k = SCALE * scale
+    surface = _blank(k)
     width, height = surface.get_size()
-    inner = surface.get_rect().inflate(-12 * SCALE, -12 * SCALE)
-    pygame.draw.rect(surface, (34, 44, 104), inner, border_radius=6 * SCALE)
+    inner = surface.get_rect().inflate(-round(12 * k), -round(12 * k))
+    pygame.draw.rect(surface, (34, 44, 104), inner, border_radius=round(6 * k))
     surface.set_clip(inner)
-    for offset in range(-height, width + height, 11 * SCALE):
-        pygame.draw.line(surface, (78, 96, 170), (offset, 0), (offset + height, height), SCALE)
-        pygame.draw.line(surface, (78, 96, 170), (offset, 0), (offset - height, height), SCALE)
+    for offset in range(-height, width + height, round(11 * k)):
+        pygame.draw.line(surface, (78, 96, 170), (offset, 0), (offset + height, height), round(k))
+        pygame.draw.line(surface, (78, 96, 170), (offset, 0), (offset - height, height), round(k))
     surface.set_clip(None)
-    pygame.draw.rect(surface, GOLD, inner, 2 * SCALE, border_radius=6 * SCALE)
+    pygame.draw.rect(surface, GOLD, inner, round(2 * k), border_radius=round(6 * k))
     middle = (width / 2, height / 2)
-    pygame.draw.circle(surface, (34, 44, 104), middle, 21 * SCALE)
-    pygame.draw.circle(surface, GOLD, middle, 21 * SCALE, 2 * SCALE)
-    suit_shape(surface, "S", middle, 24 * SCALE, GOLD)
-    return pygame.transform.smoothscale(surface, SIZE)
+    pygame.draw.circle(surface, (34, 44, 104), middle, round(21 * k))
+    pygame.draw.circle(surface, GOLD, middle, round(21 * k), round(2 * k))
+    suit_shape(surface, "S", middle, round(24 * k), GOLD)
+    return _shrunk(surface, scale)
 
 
-@functools.cache
-def sized(card, width):
-    """A face, or the back for None, at a smaller width."""
-    image = face(card) if card else back()
-    if width >= SIZE[0]:
+@functools.lru_cache(maxsize=512)
+def sized(card, width, scale=1.0):
+    """A face, or the back for None, width units wide and drawn at scale."""
+    image = face(card, scale) if card else back(scale)
+    pixels = round(width * scale)
+    if pixels >= image.get_width():
         return image
-    return pygame.transform.smoothscale(image, (width, round(width * SIZE[1] / SIZE[0])))
+    return pygame.transform.smoothscale(image, (pixels, round(pixels * SIZE[1] / SIZE[0])))
 
 
 @functools.lru_cache(maxsize=256)
-def tilted(card, width, angle):
+def tilted(card, width, angle, scale=1.0):
     """A card lying at an angle, as in a fan."""
-    return pygame.transform.rotozoom(sized(card, width), angle, 1)
+    return pygame.transform.rotozoom(sized(card, width, scale), angle, 1)
 
 
 def turned(image, turn, lean=0.24):
@@ -175,7 +187,8 @@ def turned(image, turn, lean=0.24):
         out.blit(strip, (width / 2 + (x - width / 2) * squash, (out.get_height() - tall) / 2))
     if squash < 0.22:  # Nearly edge on: show the thickness of the card.
         top = (out.get_height() - height) / 2
-        pygame.draw.line(out, (226, 222, 208), (width / 2, top), (width / 2, top + height), 3)
+        edge = max(3, round(width * 0.03))
+        pygame.draw.line(out, (226, 222, 208), (width / 2, top), (width / 2, top + height), edge)
     light = round(255 * (1 - 0.38 * tilt))
     out.fill((light, light, light, 255), special_flags=pygame.BLEND_RGBA_MULT)
     return out
