@@ -28,11 +28,20 @@ async def main():
     import platform
 
     platform.window.console.log("game: started")
+    # The page's loading screen stays up until there is a table to show.
+    splash = platform.window.document.getElementById("splash")
     try:
         query = str(platform.window.location.search)
-        await create_game(devmode.from_query(query)).run()
+        game = create_game(devmode.from_query(query))
+        game.update()
+        await asyncio.sleep(0)
+        if splash:
+            splash.style.display = "none"
+        await game.run()
     except Exception:
         platform.window.console.error(traceback.format_exc())
+        if splash:
+            splash.querySelector("h1").innerText = "Something went wrong. Please reload."
         raise
 
 

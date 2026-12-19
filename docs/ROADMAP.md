@@ -14,6 +14,8 @@
 | Play | Up to four computer players with animated faces; settings menu; Shift takes chips off; slower card turns | #37 |
 | Look | Lit 3D-style portraits and a dealer at the table; fanned hands; colour-coded totals; four themes with a light show | #38, #39 |
 | Look | Faces that move smoothly: layered portraits with eyes, brows and mouth drawn live | #38 |
+| Fixes | Long hands stay clear of other players; no replayed confetti | #43, #44 |
+| Project | Web page with a loading screen, its own icon and no click to start | #45 |
 
 ## Planned
 
