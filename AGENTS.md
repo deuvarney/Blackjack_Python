@@ -28,6 +28,7 @@ src/blackjack/
   devmode.py         --seed and --cards
   animation.py       card movement over time
   view.py            layout and controls
+  canvas.py          table coordinates to screen pixels
   scene.py ui.py     room, table, shoe, shadows, chips, text
   lights.py          bulbs, lamps, dust and confetti
   cardart.py         card faces, backs and the 3D turn
@@ -44,7 +45,8 @@ docs/ROADMAP.md
 
 - `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `strategy.py`, `bots.py`, `animation.py`, `themes.py` and `devmode.py` must not import pygame.
 - `Round.actions()` is the only source of what is allowed. `act()` ignores anything else, and the interface shows exactly those actions.
-- The window is 1024x768. Cache anything that takes long to draw; the browser is slower than the desktop.
+- The layout is measured on a 1024x768 table; `canvas.py` scales it to the screen. Draw through the `Canvas`, never straight on the screen, and make images at `canvas.px()` of their size so they stay sharp. Mouse positions go through `Game.table_point`.
+- Cache anything that takes long to draw, keyed by scale, and bound the cache: resizing makes new scales. The browser is slower than the desktop, so it stops at `WEB_MAX_SCALE`.
 - Simple mode is a `Round` with `simple=True`: no bet, hit and stand only.
 - Settings live on `Table`: their allowed values in `CHOICES`, a new player's in `DEFAULTS`. Tests set the default number of computer players to 0 so stacked cards land where expected.
 - With computer players the deal goes round the seats from the right of the screen, so stacked cards are not in the plain order above. `--cards` in developer mode turns them off.

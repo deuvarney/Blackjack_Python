@@ -35,10 +35,13 @@ Use the mouse, or the keyboard:
 | C | Coach on or off |
 | M | Switch between simple play and betting |
 | Esc | Settings |
+| F or F11 | Fullscreen on or off (desktop) |
 
 While cards are moving, a click or key only hurries them along.
 
 The mode can only be changed between hands.
+
+The desktop window can be resized or made fullscreen, and the web version follows the size of the page. The table is drawn at the screen's own resolution, so cards, text and the table stay sharp. The faces are pictures of a fixed size and soften on very large screens.
 
 ## Settings
 

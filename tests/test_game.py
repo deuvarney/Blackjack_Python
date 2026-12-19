@@ -1,14 +1,17 @@
 import asyncio
 import math
+import platform
 import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pygame
 import pytest
 
 from blackjack import avatars, storage, themes, view
+from blackjack import game as game_module
 from blackjack.cards import Card
 from blackjack.game import Game
 from blackjack.hand import Hand
@@ -489,3 +492,75 @@ def test_confetti_does_not_replay_when_the_lights_come_back_on():
     game.press("close")
     game.update(0.05)
     assert not game.view.lights.confetti
+
+
+def resize(game, width, height):
+    game.window.size = (width, height)
+    game.update()
+
+
+def click_at_size(game, name):
+    """Click a button where it is now drawn in the window."""
+    spot = next(b.rect.center for b in game.buttons() if b.name == name)
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=game.canvas.at(spot)))
+    game.update()
+
+
+@pytest.mark.parametrize(
+    ("size", "scale", "corner"),
+    [
+        ((2048, 1536), 2, (0, 0)),
+        ((1600, 768), 1, (288, 0)),  # Wide: bars at the sides.
+        ((1024, 1000), 1, (0, 116)),  # Tall: bars above and below.
+    ],
+)
+def test_the_table_fills_the_window_and_clicks_land(size, scale, corner):
+    game = make_game()
+    resize(game, *size)
+    assert game.canvas.scale == scale
+    assert game.canvas.area.topleft == corner
+    click_at_size(game, "chip100")
+    click_at_size(game, "deal")
+    assert game.table.round is not None
+
+
+def test_mouse_positions_are_in_window_points():
+    game = make_game()
+    game.canvas.surface = pygame.Surface((1024, 768))  # Replacing the window frees its own.
+    game.window = SimpleNamespace(size=(512, 384))  # Two pixels to the point.
+    assert game.table_point((100, 50)) == (200, 100)
+
+
+@pytest.mark.parametrize("size", [(2048, 1536), (760, 700), (40, 30)])
+def test_everything_draws_at_any_size(size):
+    store = MemoryStore()
+    store.save({"bots": 4})
+    game = make_game(store=store)
+    resize(game, *size)
+    game.press("deal")
+    for _ in range(60):
+        game.update(0.1)
+    game.press("settings")
+    game.update(0.1)
+
+
+def test_f_switches_fullscreen():
+    game = make_game()
+    key(game, pygame.K_f)
+    assert game.fullscreen
+    key(game, pygame.K_F11)
+    assert not game.fullscreen
+
+
+@pytest.mark.parametrize(
+    ("page", "ratio", "expected"),
+    [
+        ((1400, 900), 1, (1200, 900)),
+        ((1400, 900), 2, (1536, 1152)),  # Stops short of the screen, for speed.
+        ((400, 700), 1, (1024, 768)),  # A small page shrinks the table itself.
+    ],
+)
+def test_the_web_canvas_follows_the_page(monkeypatch, page, ratio, expected):
+    window = SimpleNamespace(innerWidth=page[0], innerHeight=page[1], devicePixelRatio=ratio)
+    monkeypatch.setattr(platform, "window", window, raising=False)
+    assert game_module._browser_size() == expected

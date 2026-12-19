@@ -14,7 +14,7 @@ BULB_GAP = 34
 STEPS = 6  # Brightness levels, so each glow is only drawn once.
 
 
-@functools.cache
+@functools.lru_cache(maxsize=600)
 def glow(width, height, colour):
     """Light on black, to be added to what is underneath."""
     small = pygame.Surface((24, 24))
@@ -24,8 +24,10 @@ def glow(width, height, colour):
     return pygame.transform.smoothscale(small, (width, height))
 
 
-def add(screen, image, centre):
-    screen.blit(image, image.get_rect(center=centre), special_flags=pygame.BLEND_RGB_ADD)
+def add(canvas, centre, width, height, colour):
+    """Shine a soft light of this size on the canvas."""
+    image = glow(canvas.px(width), canvas.px(height), colour)
+    canvas.place(image, pygame.BLEND_RGB_ADD, center=centre)
 
 
 class Lights:
@@ -95,17 +97,17 @@ class Lights:
             return max(0.12, math.sin(t * 2.4 + self.phases[number] * 40) ** 5)
         return 0.9 if (number + int(t * 2.2)) % 2 else 0.18
 
-    def felt(self, screen, theme):
+    def felt(self, canvas, theme):
         """Lamps wandering over the cloth. Draw these under the cards."""
         t = self.time
-        screen.set_clip(scene.RAIL.inflate(-66, -66))
+        canvas.clip(scene.RAIL.inflate(-66, -66))
         for n, colour in enumerate(THEMES[theme].beams):
             x = 512 + math.sin(t * (0.23 + 0.07 * n) + n * 2.6) * 390
             y = 390 + math.cos(t * (0.31 + 0.05 * n) + n * 1.7) * 170
-            add(screen, glow(420, 270, ui.mix(ui.BLACK, colour, 0.3)), (x, y))
-        screen.set_clip(None)
+            add(canvas, (x, y), 420, 270, ui.mix(ui.BLACK, colour, 0.3))
+        canvas.clip()
 
-    def rail(self, screen, theme, moving=True):
+    def rail(self, canvas, theme, moving=True):
         """The bulbs set into the rail."""
         colours = THEMES[theme].lights
         flashing = self.time < self.flash_until
@@ -115,12 +117,12 @@ class Lights:
             level = round(level * STEPS) / STEPS
             if level:
                 halo = ui.mix(ui.BLACK, colour, 0.75 * level)
-                add(screen, glow(38, 38, halo), spot)
-            pygame.draw.circle(screen, ui.mix((40, 32, 30), colour, level), spot, 4)
+                add(canvas, spot, 38, 38, halo)
+            canvas.circle(ui.mix((40, 32, 30), colour, level), spot, 4)
             if level > 0.6:
-                pygame.draw.circle(screen, ui.mix(colour, ui.WHITE, 0.8), spot, 2)
+                canvas.circle(ui.mix(colour, ui.WHITE, 0.8), spot, 2)
 
-    def air(self, screen, theme):
+    def air(self, canvas, theme):
         """Dust catching the light, over everything on the table."""
         colours = THEMES[theme].lights
         for x, y, _, phase, depth in self.motes:
@@ -128,9 +130,10 @@ class Lights:
             colour = ui.mix(ui.BLACK, colours[int(depth * len(colours))], 0.12 + 0.3 * shine)
             size = 6 + 2 * int(depth * 4)
             colour = tuple(c // 16 * 16 for c in colour)
-            add(screen, glow(size, size, colour), (x + math.sin(self.time * 0.5 + phase) * 14, y))
+            spot = (x + math.sin(self.time * 0.5 + phase) * 14, y)
+            add(canvas, spot, size, size, colour)
 
-    def shower(self, screen):
+    def shower(self, canvas):
         for x, y, _, _, colour, life, turn, _ in self.confetti:
             long, wide = 7, 7 * abs(math.cos(turn * 1.7)) * 0.6 + 1
             across = (math.cos(turn) * long, math.sin(turn) * long)
@@ -140,4 +143,4 @@ class Lights:
                 for a, d in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5))
             ]
             shade = colour if life > 0.4 else ui.mix((40, 40, 50), colour, life / 0.4)
-            pygame.draw.polygon(screen, shade, corners)
+            canvas.polygon(shade, corners)

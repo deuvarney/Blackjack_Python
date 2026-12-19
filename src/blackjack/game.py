@@ -8,6 +8,7 @@ import pygame
 
 from . import assets, storage, view
 from .animation import PACES, Animator
+from .canvas import Canvas
 from .cards import Shoe
 from .round import Action
 from .rules import RULES
@@ -15,6 +16,10 @@ from .strategy import advise
 from .table import CHOICES, Table
 
 FRAME_RATE = 60
+# The browser draws more slowly than the desktop, so it stops at fewer pixels. At 2 it loses
+# about a third of its frame rate.
+WEB_MAX_SCALE = 1.5
+FULLSCREEN_KEYS = (pygame.K_f, pygame.K_F11)
 
 KEYS = {
     pygame.K_h: "hit",
@@ -38,14 +43,34 @@ KEYS = {
 }
 
 
+def _browser_size():
+    """As many pixels as the page can show of the table, so the browser needn't stretch it."""
+    import platform
+
+    page = platform.window
+    ratio = page.devicePixelRatio
+    width, height = view.SIZE
+    scale = min(page.innerWidth * ratio / width, page.innerHeight * ratio / height)
+    scale = max(1.0, min(scale, WEB_MAX_SCALE))
+    return round(width * scale), round(height * scale)
+
+
 class Game:
     def __init__(self, store=None, rng=None, stacked=(), dev=False):
         pygame.init()
-        screen = pygame.display.set_mode(view.SIZE)
-        pygame.display.set_caption("Blackjack")
+        self.window, self.fullscreen = None, False
+        if sys.platform == "emscripten":
+            screen = pygame.display.set_mode(_browser_size())
+            pygame.display.set_caption("Blackjack")
+        else:  # A window that gets every pixel of a high density screen.
+            self.window = pygame.Window("Blackjack", view.SIZE, allow_high_dpi=True, resizable=True)
+            self.window.minimum_size = (view.SIZE[0] // 2, view.SIZE[1] // 2)
+            screen = self.window.get_surface()
+        self.canvas = Canvas(screen, view.SIZE)
+        self.checked_at = 0.0
         shoe = Shoe(rng or random.Random(), RULES.decks, RULES.penetration, stacked)
         self.table = Table(shoe, store or storage.default_store())
-        self.view = view.View(screen)
+        self.view = view.View(self.canvas)
         self.sounds = {
             name: assets.sound(name, volume)
             for name, volume in (
@@ -66,6 +91,37 @@ class Game:
         self.celebrate = False
         self.hovered = None
         self.running = True
+
+    def table_point(self, position):
+        """Where on the table a mouse position is."""
+        if self.window:  # Positions are in window points, which may hold several pixels.
+            ratio = self.canvas.surface.get_width() / self.window.size[0]
+            position = (position[0] * ratio, position[1] * ratio)
+        return self.canvas.table_point(position)
+
+    def fit(self, dt=0.0):
+        """Draw at the new resolution when the window or the page changes size."""
+        if self.window:
+            screen = self.window.get_surface()
+        else:
+            self.checked_at += dt
+            if self.checked_at < 0.5:  # Asking the page every frame is wasteful.
+                return
+            self.checked_at = 0.0
+            screen = pygame.display.get_surface()
+            size = _browser_size()
+            if size != screen.get_size():
+                screen = pygame.display.set_mode(size)
+        if screen is not self.canvas.surface or screen.get_size() != self.canvas.pixels:
+            self.canvas.fit(screen)
+
+    def toggle_fullscreen(self):
+        if self.window:
+            self.fullscreen = not self.fullscreen
+            if self.fullscreen:
+                self.window.set_fullscreen(True)  # The desktop's own resolution.
+            else:
+                self.window.set_windowed()
 
     def buttons(self, remove=False):
         return view.buttons(self.table, remove, self.menu, self.confirm_reset)
@@ -170,9 +226,12 @@ class Game:
         if event.type == pygame.QUIT:
             self.running = False
             return
+        if event.type == pygame.KEYDOWN and event.key in FULLSCREEN_KEYS:
+            self.toggle_fullscreen()
+            return
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             remove = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
-            name = self.button_at(event.pos, remove)
+            name = self.button_at(self.table_point(event.pos), remove)
         elif event.type == pygame.KEYDOWN and event.key in KEYS:
             remove = bool(getattr(event, "mod", 0) & pygame.KMOD_SHIFT)
             name = KEYS[event.key]
@@ -184,6 +243,7 @@ class Game:
             self.press(name, remove)
 
     def update(self, dt=0.0):
+        self.fit(dt)
         for event in pygame.event.get():
             self.handle(event)
         if self.animator.update(dt):
@@ -191,7 +251,7 @@ class Game:
         if self.celebrate and not self.animator.busy:
             self.celebrate = False
             self.play("win")
-        mouse = pygame.mouse.get_pos()
+        mouse = self.table_point(pygame.mouse.get_pos())
         removing = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
         hovered = self.button_at(mouse, removing)
         if hovered != self.hovered:
@@ -213,7 +273,10 @@ class Game:
             removing=removing,
             confirming=self.confirm_reset,
         )
-        pygame.display.update()
+        if self.window:
+            self.window.flip()
+        else:
+            pygame.display.update()
 
     async def run(self):
         clock = pygame.time.Clock()
