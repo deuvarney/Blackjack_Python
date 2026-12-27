@@ -42,6 +42,8 @@ KEYS = {
     pygame.K_c: "coach",
     pygame.K_m: "mode",
     pygame.K_t: "stats",
+    pygame.K_F1: "help",
+    pygame.K_QUESTION: "help",
     pygame.K_ESCAPE: "settings",
 }
 
@@ -195,17 +197,21 @@ class Game:
             name = "restart"
         if name == "mode":
             name = "mode_betting" if table.simple else "mode_simple"
-        if name == "settings" and self.menu or name == "stats" and self.menu == "stats":
+        if name == "settings" and self.menu or name in ("stats", "help") and self.menu == name:
             name = "close"
+        if name == "help" and not self.flags["how_to_play"]:
+            return
         # The coach has a key but no button, and the statistics a key from the table.
-        shortcut = name in ("coach", "stats") and not self.menu
+        shortcut = name in ("coach", "stats", "help") and not self.menu
         if not shortcut and name not in {b.name for b in self.buttons(remove) if b.enabled}:
             return
         confirmed, self.confirm_reset = self.confirm_reset, False
         if name in ("settings", "close"):
             self.menu = name == "settings"
-        elif name in ("stats", "features"):
+        elif name in ("stats", "features", "help"):
             self.menu = name
+            if name == "help":
+                table.saw_help()
         elif name == "fullscreen":
             self.toggle_fullscreen()
         elif name.startswith("flag_"):

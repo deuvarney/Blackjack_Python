@@ -167,7 +167,9 @@ def _top_bar(table):
         for mode, x in (("simple", 764), ("betting", 858))
     ]
     gear = Button("settings", pygame.Rect(968, 14, 40, 34), "", SLATE, kind="gear")
-    return modes + [gear]
+    if not table.flags["how_to_play"]:
+        return modes + [gear]
+    return modes + [gear, Button("help", pygame.Rect(716, 14, 40, 34), "?", SLATE, kind="icon")]
 
 
 def _menu_buttons(table, confirming):
@@ -266,6 +268,8 @@ def buttons(table, removing=False, menu=False, confirming=False):
         return _stats_buttons(table, confirming)
     if menu == "features":
         return _feature_buttons(table)
+    if menu == "help":
+        return [_done_button()]
     if menu:
         return _menu_buttons(table, confirming)
     return _play_buttons(table, removing) + _top_bar(table)
@@ -399,6 +403,37 @@ def layout(round_):
         fan = zip(hand.cards, seat_positions(seat, count), seat_angles(count), strict=True)
         placed += [(card, pos, True, BOT_SCALE, angle) for card, pos, angle in fan]
     return placed
+
+
+HELP = (
+    (
+        "THE GOAL",
+        "Get closer to 21 than the dealer without going over. Number cards count their number, "
+        "face cards 10, and an Ace 1 or 11. An Ace and a ten-card as your first two cards is "
+        "blackjack and pays 3 to 2.",
+    ),
+    (
+        "THE TABLE",
+        "Click chips to add them to your bet, Shift-click to take one off, then press Deal. "
+        "The dealer stands on all 17s. Simple mode has no betting, only hit and stand.",
+    ),
+    (
+        "YOUR MOVES",
+        "Hit takes a card. Stand keeps your hand. Double doubles your bet for one more card. "
+        "Split makes a pair into two hands. Surrender gives up half your bet. Insurance is a "
+        "side bet when the dealer shows an Ace.",
+    ),
+    (
+        "KEYS",
+        "H hit, S stand, D double, P split, R surrender, Y or N for insurance, 1 2 3 chips, "
+        "Enter or Space deal, Backspace clear, M mode, C coach, T statistics, F full screen, "
+        "? this page, Esc settings.",
+    ),
+    (
+        "THE COACH",
+        "Switch it on in Settings and it tells you whenever a move differs from basic strategy.",
+    ),
+)
 
 
 class Banner(NamedTuple):
@@ -640,6 +675,8 @@ class View:
             self.button(button, self._ease(button.name, on, dt), held and on)
             if button.name == advice and not busy:
                 self.glow(button.rect.inflate(10, 10))
+            if button.name == "help" and not table.help_seen and not menu:
+                self.glow(button.rect.inflate(10, 10))  # Until it has been opened once.
             if on and button.kind == "chip":
                 words = "Release Shift to add" if removing else "Shift-click to remove"
                 self.badge((button.rect.centerx, button.rect.y - 34), [[(words, 11, ui.WHITE)]])
@@ -647,6 +684,8 @@ class View:
             self.statistics(table, hovered, dt, held, confirming)
         elif menu == "features":
             self.features(table, hovered, dt, held)
+        elif menu == "help":
+            self.how_to_play(hovered, dt, held)
         elif menu:
             self.menu(table, hovered, confirming, dt, held)
             self.warm(dt)
@@ -693,6 +732,31 @@ class View:
             track = options[0].unionall(options[1:]).inflate(6, 6)
             canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
         for button in choices:
+            on = button.name == hovered
+            self.button(button, self._ease("menu " + button.name, on, dt), held and on)
+
+    def how_to_play(self, hovered, dt, held):
+        canvas = self.canvas
+        dim = pygame.Surface(canvas.area.size, pygame.SRCALPHA)
+        dim.fill((4, 6, 10, 170))
+        canvas.blit(dim, (0, 0))
+        canvas.shadow(MENU.move(0, 10), 24, 170, 22)
+        canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
+        canvas.text("HOW TO PLAY", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
+        columns = 2 if COMPACT else 1
+        width = (MENU.w - 68 - 40 * (columns - 1)) // columns
+        limit = width // 7  # Characters of 13 point text that fit.
+        tops = [MENU.y + 70] * columns
+        for number, (heading, words) in enumerate(HELP):
+            column = number * columns // len(HELP)
+            left = MENU.x + 34 + column * (width + 40)
+            canvas.text(heading, 12, ui.GOLD, "Bold", topleft=(left, tops[column]))
+            tops[column] += 20
+            for line in wrap(words, limit):
+                canvas.text(line, 13, (206, 214, 228), topleft=(left, tops[column]))
+                tops[column] += 18
+            tops[column] += 10
+        for button in (_done_button(),):
             on = button.name == hovered
             self.button(button, self._ease("menu " + button.name, on, dt), held and on)
 
@@ -1129,6 +1193,8 @@ class View:
             self.segment(button, level)
         elif button.kind == "gear":
             self.gear(button, level)
+        elif button.kind == "icon":
+            self.icon(button, level)
         else:
             self.push_button(button, level, held)
 
@@ -1187,6 +1253,12 @@ class View:
         if not button.enabled and not button.selected:
             ink = (86, 96, 114)
         canvas.text(button.label, 14, ink, center=rect.center)
+
+    def icon(self, button, level):
+        canvas, rect = self.canvas, button.rect
+        tone = ui.mix((24, 30, 43), (58, 70, 96), level)
+        canvas.panel(rect, 12, tone, tone, (62, 74, 94))
+        canvas.text(button.label, 20, ui.WHITE, "Bold", center=rect.center)
 
     def gear(self, button, level):
         canvas, rect = self.canvas, button.rect
