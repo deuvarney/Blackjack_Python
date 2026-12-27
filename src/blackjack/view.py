@@ -17,6 +17,7 @@ CARD_SIZE = cardart.SIZE
 MIDDLE = SIZE[0] // 2
 DEALER_Y, PLAYER_Y = 160, 404
 SHOE_POS = (848, 172)
+FACE_RATE = 30  # Faces move too little to need more, and each one costs a lot to draw.
 SHOE_CENTRE, DISCARDS_CENTRE = (899, 222), (111, 222)  # Of the piles the shuffle moves between.
 RIFFLE_CARDS, RIFFLE_GAP, RIFFLE_FLIGHT = (
     9,
@@ -376,6 +377,9 @@ class View:
     def __init__(self, canvas):
         self.canvas = canvas
         self.time = 0.0
+        self.face_time = {}  # Each face's own clock: it ticks at FACE_RATE, not every frame.
+        self.face_due = {}
+        self.warmed, self.warm_wait, self.warmed_scale = set(), 0.0, None  # Rooms already drawn.
         self.hover = {}  # How far into its hover effect each button or card is.
         self.moods = {
             seat: avatars.Mood(number) for number, seat in enumerate(sorted(SEAT_SPOTS), 1)
@@ -479,6 +483,7 @@ class View:
             self.statistics(table, hovered, dt, held)
         elif menu:
             self.menu(table, hovered, confirming, dt, held)
+            self.warm(dt)
 
     def cheer(self, table, busy):
         """Set the lights off once, when a finished round can be seen. A round that ends with
@@ -589,6 +594,34 @@ class View:
         canvas.text(f"high {money(high)}", 10, ui.GOOD, midright=(plot.x - 14, plot.y))
         canvas.text(f"low {money(low)}", 10, ui.BAD, midright=(plot.x - 14, plot.bottom))
 
+    def warm(self, dt):
+        """While the settings are open, draw the other themes' rooms, one every so often. Each
+        takes a quarter of a second, which a player choosing a theme would see as a freeze."""
+        self.warm_wait -= dt
+        if self.warm_wait > 0:
+            return
+        scale = self.canvas.scale
+        if self.warmed_scale != scale:
+            self.warmed, self.warmed_scale = set(), scale
+        for theme in THEMES:
+            if theme not in self.warmed:
+                self.warmed.add(theme)
+                scene.backdrop(SIZE, theme, scale)
+                self.warm_wait = 0.4
+                return
+
+    def face_clock(self, who):
+        """The time a face is drawn at. It advances FACE_RATE times a second, and the faces take
+        turns, so that each frame redraws about half of them and none is much slower than the
+        rest."""
+        if who not in self.face_due:
+            self.face_time[who] = self.time
+            self.face_due[who] = self.time + (len(self.face_due) % 2) / (2 * FACE_RATE)
+        if self.time >= self.face_due[who]:
+            self.face_time[who] = self.time
+            self.face_due[who] = max(self.face_due[who] + 1 / FACE_RATE, self.time)
+        return self.face_time[who]
+
     def dealer(self, table, animator):
         """Standing behind the rail, watching the shoe while dealing."""
         round_, expression, look = table.round, None, None
@@ -600,7 +633,7 @@ class View:
                 expression = "surprised" if round_.dealer.bust else "neutral"
             elif round_.outcome == "push":
                 expression = "neutral"
-        pose = self.dealer_mood.update(self.time, expression, look)
+        pose = self.dealer_mood.update(self.face_clock("dealer"), expression, look)
         # The table hides everything below the edge of the rail.
         self.canvas.clip((0, 0, SIZE[0], scene.RAIL.top + 3))
         avatars.draw_dealer(self.canvas, MIDDLE, scene.RAIL.top + 9, pose)
@@ -624,7 +657,7 @@ class View:
                     status = [(outcome, 12, ring), *total_spans(hand, 20, 10)[-1:]]
                     if status[-1][0] == "BLACKJACK":
                         status = [status[-1]]
-            pose = mood.update(self.time, expression)
+            pose = mood.update(self.face_clock(seat), expression)
             avatars.draw(self.canvas, persona, centre, pose, ring)
             lines = [[(persona.name, 13, ui.WHITE)]]
             if status:

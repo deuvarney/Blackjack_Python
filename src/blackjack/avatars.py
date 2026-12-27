@@ -367,9 +367,29 @@ def _ring(colour, scale):
     return pygame.transform.smoothscale(big, (out, out))
 
 
+_LATEST = {}  # The picture last made for each person, and what it was made from.
+
+
+def _remembered(kind, persona, pose, scale, make):
+    """make(), unless the same person was last drawn in this very pose at this size. A face that
+    holds still, or moves too little to show, is then not drawn again. Only the latest picture
+    is kept for each person, so sizes that are no longer used do not pile up."""
+    key = (scale, tuple(pose.items()))
+    kept = _LATEST.get((kind, persona.sheet))
+    if kept and kept[0] == key:
+        return kept[1]
+    picture = make()
+    _LATEST[kind, persona.sheet] = (key, picture)
+    return picture
+
+
 def parts(persona, pose, scale=1.0):
     """A player at scale: the round background, and the head to lay over its frame. The head's
     picture is MARGIN units wider than the circle on each side and above."""
+    return _remembered("parts", persona, pose, scale, lambda: _parts(persona, pose, scale))
+
+
+def _parts(persona, pose, scale):
     pop = max(0.0, min(1.0, pose["pop"]))
     still, head, spot = _figure(persona, pose, pop)
     size = round(SIZE * scale)
@@ -388,6 +408,10 @@ def parts(persona, pose, scale=1.0):
 
 def portrait(persona, pose, scale=1.0):
     """The picture at scale, without a frame. The dealer is cut out."""
+    return _remembered("portrait", persona, pose, scale, lambda: _portrait(persona, pose, scale))
+
+
+def _portrait(persona, pose, scale):
     if persona == DEALER:
         size = round(DEALER_SIZE * scale)
         return pygame.transform.smoothscale(compose(persona, pose), (size, size))
