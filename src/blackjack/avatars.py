@@ -17,6 +17,7 @@ from . import assets, ui
 class Persona(NamedTuple):
     name: str
     sheet: str  # The layers in assets/avatars.
+    classic: bool = False  # The first portraits (assets/avatars/classic), without portraits_v2.
 
 
 PEOPLE = {
@@ -26,6 +27,8 @@ PEOPLE = {
     "left_out": Persona("Sam", "sam"),
 }
 DEALER = Persona("Dealer", "dealer")
+CLASSIC_PEOPLE = {seat: persona._replace(classic=True) for seat, persona in PEOPLE.items()}
+CLASSIC_DEALER = DEALER._replace(classic=True)
 
 
 class Face(NamedTuple):
@@ -36,14 +39,35 @@ class Face(NamedTuple):
     brow: float = 1.0  # Thickness.
     lashes: float = 0.5
     glasses: bool = False
+    age: float = 0.0  # Heavier lids and lines under the eyes, 0 to 1.
+    grey: float = 0.0  # How silver the brows are, 0 to 1.
 
 
-FACES = {
+# The classic portraits: young, smooth faces.
+CLASSIC_FACES = {
     "dealer": Face((206, 154, 120), (38, 28, 24), (96, 62, 40), (168, 100, 92), 1.1, 0.35),
     "ruby": Face((232, 184, 156), (132, 52, 30), (64, 128, 108), (188, 72, 80), 0.8, 1.0),
     "max": Face((160, 108, 76), (28, 20, 18), (84, 52, 32), (140, 76, 68), 1.25, 0.3, True),
     "iris": Face((218, 168, 134), (34, 24, 30), (96, 68, 52), (184, 84, 96), 0.85, 0.9),
     "sam": Face((112, 74, 54), (16, 12, 12), (76, 48, 30), (128, 70, 66), 1.1, 0.4),
+}
+# The current ones: grown up, with lines, grey and stronger features.
+FACES = {
+    "dealer": Face(
+        (200, 150, 118), (46, 40, 40), (88, 64, 44), (150, 92, 86), 1.2, 0.2, age=0.8, grey=0.7
+    ),
+    "ruby": Face(
+        (228, 180, 150), (150, 60, 34), (70, 120, 100), (176, 84, 84), 0.9, 0.6, age=0.45, grey=0.1
+    ),
+    "max": Face(
+        (150, 102, 72), (34, 28, 26), (70, 46, 30), (126, 72, 64), 1.3, 0.2, True, 0.7, 0.5
+    ),
+    "iris": Face(
+        (214, 166, 136), (52, 42, 48), (92, 70, 56), (170, 84, 96), 0.95, 0.5, age=0.6, grey=0.6
+    ),
+    "sam": Face(
+        (104, 70, 52), (24, 20, 20), (66, 44, 28), (120, 68, 62), 1.15, 0.25, age=0.55, grey=0.3
+    ),
 }
 
 # How each expression sets the face.
@@ -73,6 +97,7 @@ EYE_Y, MOUTH_Y, PIVOT_Y = -0.13, 0.215, 0.34
 CROP = 231  # Of the 252 pixel layers: what the circle shows.
 MARGIN = 20  # Screen pixels the head may reach beyond the circle.
 LEAN_EVERY, LEAN_FOR = (9.0, 20.0), 1.7  # Seconds.
+OUT_AT_REST = 0.85  # With portraits_v2 the head is always out of its frame, this far.
 EXCITED = ("smile", "grin", "surprised")  # Reactions that make them lean in at once.
 STIFFNESS = dict(pop=7.5, gaze=11.0, lid=18.0, wink=18.0, yaw=5.5, lean=5.0, tilt=5.0)
 
@@ -88,7 +113,9 @@ def blink_amount(age):
 class Mood:
     """What one face is doing right now."""
 
-    def __init__(self, seed, idle=IDLE):
+    def __init__(self, seed, idle=IDLE, rest=0.0):
+        """rest is how far out of its frame a head stays when not leaning in (0 to 1)."""
+        self.rest = rest
         self.rng = random.Random(seed)  # Its own, so faces never change the deal.
         self.idle = idle
         self.phase = self.rng.uniform(0, math.tau)
@@ -124,7 +151,7 @@ class Mood:
         if now >= self.lean_at and not calm:
             self.lean_until = now + LEAN_FOR
             self.lean_at = now + self.rng.uniform(*LEAN_EVERY)
-        target["pop"] = 1.0 if now < self.lean_until else 0.0
+        target["pop"] = 1.0 if now < self.lean_until else self.rest
         passed = None if self.last is None else now - self.last
         self.last = now
         if passed is None or passed > 0.5:  # The first frame, or a long gap.
@@ -151,9 +178,10 @@ class Mood:
 
 
 @functools.cache
-def layers(name):
+def layers(persona):
     """The still layer, the head and the nose."""
-    sheet = pygame.image.load(assets.ASSETS / "avatars" / f"{name}.png").convert_alpha()
+    folder = assets.ASSETS / "avatars" / ("classic" if persona.classic else "")
+    sheet = pygame.image.load(folder / f"{persona.sheet}.png").convert_alpha()
     size = sheet.get_height()
     return tuple(sheet.subsurface((n * size, 0, size, size)) for n in range(3))
 
@@ -194,7 +222,7 @@ ACROSS = [n / 8 - 1 for n in range(17)]  # -1 to 1.
 def _eye(pen, face, side, pose):
     shut = max(pose["blink"], pose["wink"] if side > 0 else 0.0)
     opening = max(0.0, pose["lid"] * (1 - shut))
-    cx, half, tall = side * 0.14, 0.072, 0.034 * opening
+    cx, half, tall = side * 0.14, 0.072, 0.034 * opening * (1 - 0.14 * face.age)
     arch = [max(0.0, 1 - u * u) ** 0.7 for u in ACROSS]
     sag = 0.016 * max(0.0, 1 - opening)  # A closed eye curves down.
     top = [
@@ -228,8 +256,10 @@ def _eye(pen, face, side, pose):
     heavy = 0.009 + 0.01 * face.lashes
     lash = ui.mix(face.hair, ui.BLACK, 0.55)
     pen.ribbon(lash, top, [0.005 + heavy * a for a in arch])
-    crease = [(x, y - 0.028) for x, y in top]
-    pen.ribbon(ui.mix(skin, ui.BLACK, 0.24), crease, [0.01 * a for a in arch])
+    crease = [(x, y - 0.028 - 0.004 * face.age) for x, y in top]
+    pen.ribbon(
+        ui.mix(skin, ui.BLACK, 0.24), crease, [0.01 * (1 + 0.6 * face.age) * a for a in arch]
+    )
 
 
 def _brow(pen, face, side, pose):
@@ -245,8 +275,9 @@ def _brow(pen, face, side, pose):
         y = (1 - t) ** 2 * ay + 2 * t * (1 - t) * by + t * t * cy
         line.append((side * x, y))
         width.append(0.029 * face.brow * (1 - 0.6 * t))
-    pen.ribbon(ui.mix(face.hair, ui.BLACK, 0.1), line, width)
-    pen.dot(ui.mix(face.hair, ui.BLACK, 0.1), *line[0], width[0] / 2.2)
+    tone = ui.mix(ui.mix(face.hair, ui.BLACK, 0.1), (178, 178, 184), face.grey * 0.3)
+    pen.ribbon(tone, line, width)
+    pen.dot(tone, *line[0], width[0] / 2.2)
 
 
 def _mouth(pen, face, pose):
@@ -301,8 +332,8 @@ def _glasses(pen):
 
 def _figure(persona, pose, pop=0.0):
     """The still layer, and the head in this pose with where it goes on it."""
-    still, head, nose = layers(persona.sheet)
-    face = FACES[persona.sheet]
+    still, head, nose = layers(persona)
+    face = (CLASSIC_FACES if persona.classic else FACES)[persona.sheet]
     size = still.get_width()
     unit = size / 2 / ZOOM  # Pixels for one unit of the sculpture.
     turn, breath = pose["yaw"], pose["breath"]
@@ -378,11 +409,11 @@ def _remembered(kind, persona, pose, scale, make):
     holds still, or moves too little to show, is then not drawn again. Only the latest picture
     is kept for each person, so sizes that are no longer used do not pile up."""
     key = (scale, tuple(pose.items()))
-    kept = _LATEST.get((kind, persona.sheet))
+    kept = _LATEST.get((kind, persona))
     if kept and kept[0] == key:
         return kept[1]
     picture = make()
-    _LATEST[kind, persona.sheet] = (key, picture)
+    _LATEST[kind, persona] = (key, picture)
     return picture
 
 
@@ -425,6 +456,11 @@ def _portrait(persona, pose, scale):
     return picture
 
 
+def cast(persona, pose, scale, front):
+    """The head's shadow for the picture just made, kept as long as the picture is."""
+    return _remembered("cast", persona, pose, scale, lambda: _cast(front, scale))
+
+
 def _cast(front, scale):
     """The soft shadow the head throws when it comes forward."""
     size = front.get_size()
@@ -445,12 +481,12 @@ def draw(canvas, persona, centre, pose, ring):
     spot = (x - SIZE // 2 - MARGIN, y - SIZE // 2 - MARGIN)
     pop = pose["pop"]
     if pop > 0.02:
-        shade = _cast(front, canvas.scale)
+        shade = cast(persona, pose, canvas.scale, front)
         shade.set_alpha(round(255 * min(1.0, pop)))
         canvas.blit(shade, (spot[0] + 3, spot[1] + 5))
     canvas.blit(front, spot)
 
 
-def draw_dealer(canvas, x, bottom, pose):
+def draw_dealer(canvas, x, bottom, pose, persona=DEALER):
     """The dealer stands behind the table."""
-    canvas.place(portrait(DEALER, pose, canvas.scale), midbottom=(x, bottom))
+    canvas.place(portrait(persona, pose, canvas.scale), midbottom=(x, bottom))

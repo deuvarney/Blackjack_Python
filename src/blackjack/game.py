@@ -82,7 +82,7 @@ class Game:
         self.checked_at = 0.0
         shoe = Shoe(rng or random.Random(), RULES.decks, RULES.penetration, stacked)
         self.table = Table(shoe, store or storage.default_store(), tables=self.flags["high_stakes"])
-        self.view = view.View(self.canvas)
+        self.view = view.View(self.canvas, self.flags["portraits_v2"])
         self.sounds = {
             name: assets.sound(name, volume)
             for name, volume in (

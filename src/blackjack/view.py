@@ -408,8 +408,12 @@ def _stacks(amount, chips):
 
 
 class View:
-    def __init__(self, canvas):
+    def __init__(self, canvas, modern=True):
+        """modern: the portraits_v2 portraits, whose heads are always out of their frames."""
         self.canvas = canvas
+        self.people = avatars.PEOPLE if modern else avatars.CLASSIC_PEOPLE
+        self.dealer_persona = avatars.DEALER if modern else avatars.CLASSIC_DEALER
+        rest = avatars.OUT_AT_REST if modern else 0.0
         self.time = 0.0
         self.calm = False  # Reduced motion: no pulsing, drifting or fidgeting.
         self.lit = True  # Whether the lights are on: the setting, and the quality being kept up.
@@ -419,7 +423,8 @@ class View:
         self.warmed, self.warm_wait, self.warmed_scale = set(), 0.0, None  # Rooms already drawn.
         self.hover = {}  # How far into its hover effect each button or card is.
         self.moods = {
-            seat: avatars.Mood(number) for number, seat in enumerate(sorted(SEAT_SPOTS), 1)
+            seat: avatars.Mood(number, rest=rest)
+            for number, seat in enumerate(sorted(SEAT_SPOTS), 1)
         }
         self.dealer_mood = avatars.Mood(9, avatars.DEALER_IDLE)
         self.lights = lights.Lights()
@@ -678,14 +683,14 @@ class View:
         pose = self.dealer_mood.update(self.face_clock("dealer"), expression, look, self.calm)
         # The table hides everything below the edge of the rail.
         self.canvas.clip((0, 0, SIZE[0], scene.RAIL.top + 3))
-        avatars.draw_dealer(self.canvas, MIDDLE, scene.RAIL.top + 9, pose)
+        avatars.draw_dealer(self.canvas, MIDDLE, scene.RAIL.top + 9, pose, self.dealer_persona)
         self.canvas.clip()
 
     def computer_players(self, table, animator):
         round_ = table.round
         seats = round_.seats if round_ else SEATING[table.bots]
         for number, seat in enumerate(seats):
-            persona, centre = avatars.PEOPLE[seat], SEAT_SPOTS[seat]
+            persona, centre = self.people[seat], SEAT_SPOTS[seat]
             mood, ring, expression = self.moods[seat], (210, 216, 226), None
             status = []
             if round_:
