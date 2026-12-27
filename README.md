@@ -2,6 +2,8 @@
 
 Blackjack in Python and pygame, on the desktop and [in the browser](https://deuvarney.github.io/Blackjack_Python/).
 
+![The table in the default neon theme: the dealer at the top, two computer players, the player's hand of queen and ten against the dealer's ten, and buttons for hit, stand, double, split and surrender](docs/table.png)
+
 ## Play
 
 With [uv](https://docs.astral.sh/uv/) installed:
@@ -71,6 +73,40 @@ These are the betting rules. Simple play uses the same shoe and dealer, with hit
 - Bets run from $5 to $500. You start with $1,000, saved between sessions, and get a fresh $1,000 if you run out. Leaving mid-hand forfeits the bet.
 
 The coach outlines the move [basic strategy](https://en.wikipedia.org/wiki/Blackjack#Basic_strategy) recommends for these rules and notes when you do something else.
+
+## How it works
+
+```mermaid
+flowchart LR
+    main["main.py<br/>desktop and browser"] --> game["game<br/>input, main loop"]
+    game --> table["table<br/>bankroll, bet, shoe, settings"]
+    table --> round["round<br/>one hand as a state machine"]
+    round --> rules["rules, cards, hand"]
+    bots["bots"] --> strategy["strategy<br/>basic strategy chart"]
+    game --> bots
+    table -. saves through .-> storage["storage<br/>file or browser"]
+    game --> view["view<br/>layout and buttons"]
+    view --> look["scene, ui, lights,<br/>cardart, avatars"]
+    look --> canvas["canvas<br/>1024x768 to the screen"]
+    subgraph nopygame ["no pygame in here: tested without a window"]
+        table
+        round
+        rules
+        bots
+        strategy
+    end
+```
+
+The rules are plain Python. `Round.actions()` says what is allowed, and the interface shows exactly that. The drawing code reads the state and never changes it. Cards, chips and the table are drawn in code; only the portraits are pictures.
+
+### Why it is built this way
+
+- **pygame-ce and pygbag.** One code base runs on the desktop and in the browser. The browser runs Python 3.12, so that is the minimum version, and audio is OGG.
+- **Rules without pygame.** The tests deal chosen cards and check every rule without a window; the whole suite runs in a few seconds. A type checker covers the same modules.
+- **Money in whole cents, bets in multiples of $5.** Blackjack pays 3:2 and surrender returns half, so these never need a fraction.
+- **One layout, scaled.** The table is measured on 1024x768 and drawn at the screen's own resolution, so it stays sharp in a window, fullscreen or a page of any size.
+- **A saved game that survives damage.** A save file that is missing, corrupt or edited is ignored, never fatal; bad values fall back to the defaults.
+- **Deploys are manual.** The *pages* workflow tests first and then publishes, so a deploy is always a decision.
 
 ## Develop
 
