@@ -1,9 +1,10 @@
 """What lasts across rounds: the mode, the shoe, the bankroll and the bet."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 from .round import Result, Round
-from .rules import RULES
+from .rules import RULES, STAKES, STAKES_BY_NAME
 from .stats import Stats
 from .themes import THEMES
 
@@ -17,6 +18,7 @@ CHOICES = {
     "theme": tuple(THEMES),
     "lights": (True, False),
     "motion": ("full", "reduced"),
+    "stakes": tuple(stakes.name for stakes in STAKES),
 }
 DEFAULTS = {
     "coach": False,
@@ -26,6 +28,7 @@ DEFAULTS = {
     "theme": "neon",
     "lights": True,
     "motion": "full",
+    "stakes": "Low",
 }
 
 
@@ -38,10 +41,13 @@ class Table:
     theme: str
     lights: bool
     motion: str
+    stakes: str
     round: Round | None
 
-    def __init__(self, shoe, store, rules=RULES):
-        self.shoe, self.store, self.rules = shoe, store, rules
+    def __init__(self, shoe, store, rules=RULES, tables=False):
+        """tables switches on the higher-stakes tables (the high_stakes flag)."""
+        self.shoe, self.store, self.rules, self.base_rules = shoe, store, rules, rules
+        self.tables = tables
         saved = store.load()
         self.balance = self._amount(saved.get("balance"), rules.start_bankroll)
         self.bet = self._amount(saved.get("bet"), rules.min_bet)
@@ -49,6 +55,7 @@ class Table:
             value = saved.get(name)
             valid = type(value) is type(allowed[0]) and value in allowed
             setattr(self, name, value if valid else DEFAULTS[name])
+        self.best = max(self._amount(saved.get("best"), 0), self.balance)  # Opens the tables.
         self.mode = saved.get("mode") if saved.get("mode") in MODES else "betting"
         self.simple_stats = Stats.from_dict(saved.get("simple_stats"))  # Simple mode's record.
         self.round = None
@@ -56,6 +63,7 @@ class Table:
         self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
         self.stats = Stats.from_dict(saved.get("stats"))
         self._counted: Round | None = None  # The last round added to the record.
+        self._seat_at_stakes(self.stakes)
         self._fit_bet()
 
     @staticmethod
@@ -64,6 +72,47 @@ class Table:
         if type(value) is int and value >= 0 and value % 250 == 0:
             return value
         return default
+
+    def unlocked(self, name):
+        """Whether the table is open: the lowest always, the others once the bankroll has been
+        high enough, and only with the higher-stakes tables switched on."""
+        if name == STAKES[0].name:
+            return True
+        return self.tables and self.best >= STAKES_BY_NAME[name].unlock
+
+    def _seat_at_stakes(self, name):
+        """Sit at the named table, or the highest one the player has open and can afford."""
+        order = [stakes.name for stakes in STAKES]
+        index = order.index(name) if name in order else 0
+        while index > 0 and (
+            not self.unlocked(order[index]) or self.balance < STAKES_BY_NAME[order[index]].min_bet
+        ):
+            index -= 1
+        self.stakes = order[index]
+        chosen = STAKES_BY_NAME[self.stakes]
+        self.rules = replace(
+            self.base_rules,
+            min_bet=chosen.min_bet,
+            max_bet=chosen.max_bet,
+            chips=chosen.chips,
+        )
+        if not self.tables:
+            self.rules = self.base_rules
+
+    def set_stakes(self, name):
+        """Move to another table, between hands, if it is open and the bankroll covers a bet."""
+        if (
+            name in STAKES_BY_NAME
+            and name != self.stakes
+            and self.between_hands
+            and not self.simple
+            and self.unlocked(name)
+            and self.balance >= STAKES_BY_NAME[name].min_bet
+        ):
+            self._seat_at_stakes(name)
+            self.bet = self.rules.min_bet
+            self.round = None
+            self.save()
 
     @property
     def score(self):
@@ -115,6 +164,8 @@ class Table:
         """Change a setting. A change of seats applies from the next deal."""
         if value not in CHOICES[name]:
             return
+        if name == "stakes":
+            return self.set_stakes(value)
         setattr(self, name, value)
         if name == "bots" and self.between_hands:
             self.round = None
@@ -125,7 +176,8 @@ class Table:
             self._restart()
 
     def _restart(self):
-        self.balance = self.rules.start_bankroll
+        self.balance = self.base_rules.start_bankroll
+        self._seat_at_stakes("Low")
         self.bet = self.rules.min_bet
         self.round = None
         if self.stats.hands:  # The chart shows the jump back up.
@@ -201,6 +253,8 @@ class Table:
                     self._counted = round_
                     natural = any(hand.result is Result.BLACKJACK for hand in round_.hands)
                     self.stats.record(round_.net, natural, self.balance)
+                self.best = max(self.best, self.balance)
+                self._seat_at_stakes(self.stakes)  # Down a table if it is no longer covered.
                 self._fit_bet()
         # Saved after every move, so leaving mid-hand can't take a bet back.
         self.save()
@@ -210,6 +264,7 @@ class Table:
             "balance": self.balance,
             "bet": self.bet,
             "mode": self.mode,
+            "best": self.best,
             "stats": self.stats.to_dict(),
             "simple_stats": self.simple_stats.to_dict(),
         }

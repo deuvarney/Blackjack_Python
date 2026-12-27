@@ -8,7 +8,7 @@ import pygame
 from . import avatars, cardart, lights, scene, ui
 from .hand import Hand
 from .round import Phase, Result, explain
-from .rules import SEATING, money
+from .rules import SEATING, STAKES, STAKES_BY_NAME, chip_label, money
 from .table import CHOICES
 from .themes import THEMES
 
@@ -50,6 +50,16 @@ MENU_ROWS = (
     ("coach", "Coach", ("Off", "On")),
 )
 MENU_TOP, MENU_GAP = 190, 46
+STAKES_ROW = ("stakes", "Stakes", tuple(stakes.name for stakes in STAKES))
+
+
+def menu_rows(table):
+    """The settings with a row of choices each. The tables are there only when they are on."""
+    return (*MENU_ROWS[:1], STAKES_ROW, *MENU_ROWS[1:]) if table.tables else MENU_ROWS
+
+
+def menu_gap(table):
+    return 42 if table.tables else MENU_GAP  # One more row to fit.
 
 
 class Button(NamedTuple):
@@ -98,32 +108,35 @@ def _top_bar(table):
 
 
 def _menu_buttons(table, confirming):
-    found = []
-    for row, (setting, _, labels) in enumerate(MENU_ROWS):
-        width = 56 if setting == "bots" else 96
+    found, gap = [], menu_gap(table)
+    for row, (setting, _, labels) in enumerate(menu_rows(table)):
+        width = 56 if setting == "bots" else 74 if setting == "stakes" else 96
         left = MENU.right - 34 - width * len(labels)
         for index, label in enumerate(labels):
             chosen = getattr(table, setting) == CHOICES[setting][index]
-            rect = pygame.Rect(left + width * index, MENU_TOP + MENU_GAP * row, width, 36)
+            open_ = setting != "stakes" or (
+                table.unlocked(label) and table.between_hands and not table.simple
+            )
+            rect = pygame.Rect(left + width * index, MENU_TOP + gap * row, width, 36)
             found.append(
                 Button(
                     f"set_{setting}_{index}",
                     rect,
                     label,
                     DEAL_BLUE,
-                    not chosen,
+                    not chosen and open_,
                     "segment",
                     selected=chosen,
                 )
             )
-    y = MENU_TOP + MENU_GAP * len(MENU_ROWS)
+    y = MENU_TOP + gap * len(menu_rows(table))
     words = (
         "Press again to reset" if confirming else f"Reset to {money(table.rules.start_bankroll)}"
     )
     colour = (188, 52, 66) if confirming else SLATE
     reset = pygame.Rect(MENU.right - 34 - 224, y, 224, 34)
     found.append(Button("reset", reset, words, colour, table.between_hands))
-    record = pygame.Rect(MENU.right - 34 - 224, y + MENU_GAP, 224, 34)
+    record = pygame.Rect(MENU.right - 34 - 224, y + gap, 224, 34)
     found.append(Button("stats", record, "View", SLATE, key="T"))
     return [*found, _done_button()]
 
@@ -166,7 +179,7 @@ def _play_buttons(table, removing=False):
             Button(
                 f"chip{chip // 100}",
                 pygame.Rect(244 + 78 * n, BAR_Y - 6, 64, 64),
-                f"-{money(chip)}" if removing else money(chip),
+                f"-{chip_label(chip)}" if removing else chip_label(chip),
                 ui.CHIP_COLOURS[chip],
                 table.bet >= chip if removing else table.bet + chip <= limit,
                 "chip",
@@ -488,7 +501,7 @@ class View:
             self.lights.shower(canvas)
         if news:
             self.announce(news)
-        self.top_bar(table.theme, note, dev)
+        self.top_bar(table.theme, note, dev, table)
         self.money(table, busy)
         # While the dealer plays out, show the finished hand's buttons, all greyed.
         waiting = busy and table.round is not None and table.round.over
@@ -538,11 +551,18 @@ class View:
         canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
         canvas.text("SETTINGS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
         choices = _menu_buttons(table, confirming)
-        labels = [label for _, label, _ in MENU_ROWS] + ["Bankroll", "Statistics"]
+        rows, gap = menu_rows(table), menu_gap(table)
+        labels = [label for _, label, _ in rows] + ["Bankroll", "Statistics"]
         for row, label in enumerate(labels):
-            y = MENU_TOP + MENU_GAP * row + 18
+            y = MENU_TOP + gap * row + 18
             canvas.text(label, 15, (206, 214, 228), midleft=(MENU.x + 34, y))
-        for setting, _, _ in MENU_ROWS:
+        if table.tables:  # Say what opens the next table.
+            row = [name for name, _, _ in rows].index("stakes")
+            ahead = next((n for n in STAKES if not table.unlocked(n.name)), None)
+            if ahead:
+                words = f"{ahead.name} opens at {money(ahead.unlock)}"
+                canvas.text(words, 11, ui.MUTED, midleft=(MENU.x + 34, MENU_TOP + gap * row + 34))
+        for setting, _, _ in rows:
             options = [b.rect for b in choices if b.name.startswith(f"set_{setting}_")]
             track = options[0].unionall(options[1:]).inflate(6, 6)
             canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
@@ -864,7 +884,7 @@ class View:
 
     # The controls
 
-    def top_bar(self, theme, note, dev):
+    def top_bar(self, theme, note, dev, table=None):
         canvas = self.canvas
         accent = THEMES[theme].accent
         pulse = 1.0 if self.calm else 0.75 + 0.25 * math.sin(self.time * 1.6)
@@ -874,6 +894,10 @@ class View:
         canvas.suit("S", (32, 30), 22, ui.mix(accent, ui.WHITE, 0.25))
         if dev:
             canvas.text("DEV: nothing is saved", 9, ui.BAD, topleft=(logo.x, 47))
+        if table is not None and table.tables and table.stakes != STAKES[0].name:
+            limits = STAKES_BY_NAME[table.stakes]
+            words = f"{limits.name.upper()} TABLE  {money(limits.min_bet)}-{money(limits.max_bet)}"
+            canvas.text(words, 10, ui.GOLD, "Bold", topleft=(logo.x, 60))
         if note:
             canvas.text(note, 13, ui.AMBER, midleft=(24, 84))
         track = pygame.Rect(761, 11, 194, 40)

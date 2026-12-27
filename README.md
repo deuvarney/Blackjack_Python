@@ -58,6 +58,7 @@ The gear at the top right opens them. They are saved between sessions.
 - **Card speed:** slow, normal or fast.
 - **Theme:** Neon (to begin with), Classic, Royale or Aurora.
 - **Motion:** full or reduced. Reduced puts cards down almost at once, turns off the light show, dust and confetti and the pulsing of lights, and keeps faces from fidgeting (they still react to the hand). In the browser it starts reduced if your system asks for less motion, until you choose.
+- **Stakes** (flag `high_stakes`): four tables, Low ($5-$500), Mid ($25-$2,500), High ($100-$10,000) and Private ($500-$50,000). The first is always open; each next one opens once your bankroll has reached $5,000, $25,000 and $100,000, and stays open after. Change tables between hands in Settings. If a loss leaves you short of a table's minimum bet, you drop to the highest one you can cover. Resetting the bankroll goes back to Low.
 - **Light show:** the bulbs round the rail, lamps over the felt, drifting dust and confetti on a win. On or off.
 - **Sound** and **Coach:** on or off.
 - **Statistics:** opens your record (see below).
