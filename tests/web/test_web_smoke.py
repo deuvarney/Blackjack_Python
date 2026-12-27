@@ -235,11 +235,14 @@ def test_a_phone_held_sideways_gets_the_whole_screen_for_the_table(site):
         page.on("console", lambda message: console.append(message.text))
         page.goto(site)
         wait_for(page, console, "game: started")
-        page.wait_for_timeout(3000)
-        width, height, across, down = page.evaluate(
-            """() => { const c = document.getElementById('canvas').getBoundingClientRect();
-                       return [c.width, c.height, innerWidth, innerHeight]; }"""
-        )
+        measure = """() => { const c = document.getElementById('canvas').getBoundingClientRect();
+                           return [c.width, c.height, innerWidth, innerHeight]; }"""
+        deadline = time.monotonic() + 60
+        while True:  # The page takes a moment, slower on a busy machine, to size the canvas.
+            width, height, across, down = page.evaluate(measure)
+            if abs(width / height - 1024 / 570) < 0.04 or time.monotonic() > deadline:
+                break
+            page.wait_for_timeout(500)
         browser.close()
     assert down == 412 and height == pytest.approx(412, abs=1)
     assert width / height == pytest.approx(1024 / 570, rel=0.02)
