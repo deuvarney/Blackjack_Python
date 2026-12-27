@@ -1,5 +1,5 @@
 from blackjack import quality
-from blackjack.quality import BOTTOM, TOP, Quality
+from blackjack.quality import BOTTOM, TOP, FrameMeter, Quality
 
 
 def run(q, seconds, frame):
@@ -62,3 +62,38 @@ def test_switched_off_it_never_changes():
     q = Quality(enabled=False)
     run(q, 30, 1 / 10)
     assert q.level == TOP
+
+
+def test_the_frame_meter_waits_for_a_full_window_then_reports_rate_and_time():
+    meter = FrameMeter()
+    assert meter.reading is None
+    for _ in range(20):
+        assert not meter.tick(1 / 60)
+    assert meter.reading is None
+    for _ in range(11):
+        meter.tick(1 / 60)
+    assert meter.reading == "60.0 fps  ·  16.7 ms"
+
+
+def test_the_frame_meter_reports_slow_frames():
+    meter = FrameMeter()
+    for _ in range(30):
+        meter.tick(1 / 20)
+    assert meter.reading == "20.0 fps  ·  50.0 ms"
+
+
+def test_a_stall_restarts_the_frame_meter_instead_of_counting_as_a_slow_frame():
+    meter = FrameMeter()
+    for _ in range(20):
+        meter.tick(1 / 60)
+    meter.tick(2.0)  # The tab was away.
+    for _ in range(60):
+        meter.tick(1 / 60)
+    assert meter.reading == "60.0 fps  ·  16.7 ms"
+
+
+def test_the_frame_meter_ignores_frames_with_no_time_passing():
+    meter = FrameMeter()
+    for _ in range(100):
+        assert not meter.tick(0.0)
+    assert meter.reading is None

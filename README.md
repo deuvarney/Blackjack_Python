@@ -165,6 +165,8 @@ uv run python src/main.py --seed 7
 uv run python src/main.py --cards 8,6,8,10     # player, dealer, player, dealer, then hits
 ```
 
+In developer mode the line under the title also shows the frame rate and average frame time, so a slow computer or browser can be checked while the game runs.
+
 On the web, add the same to the address: `?seed=7&cards=8,6,8,10`.
 
 ## Deploy

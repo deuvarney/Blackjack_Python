@@ -11,7 +11,7 @@ from .animation import PACES, REDUCED_PACE, Animator
 from .canvas import Canvas
 from .cards import Shoe
 from .flags import Flags
-from .quality import Quality
+from .quality import FrameMeter, Quality
 from .round import Action
 from .rules import RULES
 from .strategy import advise
@@ -99,6 +99,7 @@ class Game:
         self.flags = flags or Flags()
         self.flags.adopt(store.load().get("flags"))  # What the player switched in Settings.
         self.quality = Quality(self.flags["adaptive_quality"])
+        self.meter = FrameMeter()  # Frame rate and frame time, shown in developer mode.
         self.window, self.fullscreen = None, False
         if sys.platform == "emscripten":
             view.use_layout(_browser_layout(self.flags["wide_layout"]))
@@ -459,6 +460,8 @@ class Game:
     def update(self, dt=0.0):
         self.fit(dt)
         self.quality.update(dt)
+        if self.dev:
+            self.meter.tick(dt)
         for event in pygame.event.get():
             self.handle(event)
         if self.animator.update(dt):
@@ -490,6 +493,7 @@ class Game:
             removing=removing,
             confirming=self.confirm_reset,
             quality=self.quality,
+            perf=self.meter.reading,
         )
         if self.window:
             self.window.flip()
