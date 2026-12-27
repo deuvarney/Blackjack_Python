@@ -1045,8 +1045,12 @@ def test_the_stakes_row_is_in_the_settings_only_when_the_flag_is_on():
     assert not any(b.name.startswith("set_stakes_") for b in view._menu_buttons(off.table, False))
 
 
-def features_game(store=None, flags=""):
-    game = Game(store=store or MemoryStore(), flags=Flags.parse(flags))
+def features_game(store=None, flags="", stacked=()):
+    game = Game(
+        store=store or MemoryStore(),
+        flags=Flags.parse(flags),
+        stacked=[Card.parse(c) for c in stacked],
+    )
     pygame.event.clear()
     return game
 
@@ -1093,7 +1097,7 @@ def test_a_feature_named_on_the_command_line_cannot_be_changed_in_settings():
 
 
 def test_the_stakes_feature_waits_for_the_end_of_the_hand():
-    game = features_game()
+    game = features_game(stacked=["10", "9", "5", "8"])  # Not a dealt blackjack, which ends it.
     game.press("deal")
     game.press("settings")
     game.press("features")
