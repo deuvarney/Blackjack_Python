@@ -864,3 +864,56 @@ def test_simple_mode_has_its_own_statistics_screen_without_money():
     game.update(0.1)
     labels = [label for label, _, _ in view.statistic_tiles(game.table.record, simple=True)]
     assert "NET RESULT" not in labels and "HANDS" in labels
+
+
+def watch_pose(mood, seconds, **kwargs):
+    poses = [mood.update(step / 30, **kwargs) for step in range(int(seconds * 30))]
+    return {
+        key: {round(pose[key], 6) for pose in poses}
+        for key in ("yaw", "tilt", "breath", "blink", "pop")
+    }
+
+
+def test_a_calm_face_does_not_fidget():
+    moving = watch_pose(avatars.Mood(2), 40)
+    still = watch_pose(avatars.Mood(2), 40, calm=True)
+    assert len(moving["yaw"]) > 1 and len(moving["breath"]) > 1  # Not still when not calm.
+    assert all(len(values) == 1 for values in still.values()), still
+
+
+def test_a_calm_face_still_answers_the_table():
+    mood = avatars.Mood(2)
+    calm = [mood.update(step / 30, "surprised", calm=True) for step in range(60)]
+    assert calm[-1]["open"] > 0.05  # Mouth open: it reacted.
+
+
+def test_reduced_motion_turns_off_the_light_show_and_cuts_card_movement():
+    game = make_game("10", "9", "5", "8")
+    game.configure("motion", 1)
+    assert game.table.calm and not game.table.light_show and game.table.lights
+    assert game.animator.pace < 0.1
+    game.press("deal")
+    game.update(0.3)
+    assert not game.animator.busy  # Dealt almost at once.
+
+
+def test_reduced_motion_is_a_setting_in_the_menu_and_is_saved(save_file):
+    game = make_game(store=storage.FileStore(save_file))
+    click(game, "settings")
+    click(game, "set_motion_1")
+    assert game.table.motion == "reduced"
+    assert make_game(store=storage.FileStore(save_file)).table.motion == "reduced"
+    game.update(0.1)
+
+
+def test_the_browsers_reduced_motion_preference_is_followed_until_the_player_chooses(monkeypatch):
+    game = make_game()
+    monkeypatch.setattr(game_module, "_prefers_reduced_motion", lambda: True)
+    monkeypatch.setattr(game_module.sys, "platform", "emscripten")
+    game.table.motion = "full"
+    game.follow_system_motion()
+    assert game.table.motion == "reduced"
+    game.table.store.save({"motion": "full"})  # The player has chosen.
+    game.table.motion = "full"
+    game.follow_system_motion()
+    assert game.table.motion == "full"

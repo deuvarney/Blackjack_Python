@@ -7,7 +7,7 @@ import sys
 import pygame
 
 from . import assets, storage, view
-from .animation import PACES, Animator
+from .animation import PACES, REDUCED_PACE, Animator
 from .canvas import Canvas
 from .cards import Shoe
 from .flags import Flags
@@ -43,6 +43,13 @@ KEYS = {
     pygame.K_t: "stats",
     pygame.K_ESCAPE: "settings",
 }
+
+
+def _prefers_reduced_motion():
+    """Whether the browser says its user would rather not have things move."""
+    import platform
+
+    return bool(platform.window.matchMedia("(prefers-reduced-motion: reduce)").matches)
 
 
 def _browser_size():
@@ -85,7 +92,8 @@ class Game:
             )
         }
         self.animator = Animator(view.SHOE_POS)
-        self.animator.pace = PACES[self.table.speed]
+        self.follow_system_motion()
+        self.set_pace()
         self.menu = False
         self.confirm_reset = False
         self.dev = dev
@@ -198,9 +206,20 @@ class Game:
 
     def configure(self, setting, index):
         self.table.configure(setting, CHOICES[setting][int(index)])
-        self.animator.pace = PACES[self.table.speed]
+        self.set_pace()
         if setting == "coach":
             self.note = ""
+
+    def follow_system_motion(self):
+        """Until the player has chosen, reduce motion if the browser's user asked for that. It is
+        not saved, so a later change of mind in the system settings is followed too."""
+        if sys.platform == "emscripten" and "motion" not in self.table.store.load():
+            if _prefers_reduced_motion():
+                self.table.motion = "reduced"
+
+    def set_pace(self):
+        """Cards move at the chosen speed, or all but at once when motion is reduced."""
+        self.animator.pace = REDUCED_PACE if self.table.calm else PACES[self.table.speed]
 
     def check(self, action):
         """With the coach on, note a move that differs from basic strategy."""
