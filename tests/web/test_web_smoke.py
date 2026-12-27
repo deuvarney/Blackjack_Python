@@ -242,6 +242,7 @@ def test_a_phone_held_sideways_gets_the_whole_screen_for_the_table(site):
             width, height, across, down = page.evaluate(measure)
             if abs(width / height - 1024 / 570) < 0.04 or time.monotonic() > deadline:
                 break
+            page.evaluate("window.dispatchEvent(new Event('resize'))")  # In case one was missed.
             page.wait_for_timeout(500)
         browser.close()
     assert down == 412 and height == pytest.approx(412, abs=1)
