@@ -91,6 +91,7 @@ On the web, add `?flags=high_stakes` to the address. Put a `-` before a name to 
 | `wide_layout` | on | A shorter table with bigger controls for phones held sideways and other wide screens | #91 |
 | `rule_options` | on | Choose the number of decks, whether the dealer hits soft 17 and whether you may surrender | #93 |
 | `counting_practice` | on | Show the Hi-Lo running count, or keep it yourself and check it (Settings > Rules > Card counting) | #94 |
+| `daily_challenge` | on | Twenty hands from $1,000 on a shoe shuffled the same for everyone that day (Settings > Daily) | #95 |
 | `how_to_play` | on | A ? button next to the settings that explains the game and its keys | #92 |
 | `portraits_v2` | on | New, more mature portraits whose heads always lean out of their frames | #40 |
 

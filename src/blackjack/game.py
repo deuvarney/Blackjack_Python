@@ -220,12 +220,20 @@ class Game:
         confirmed, self.confirm_reset = self.confirm_reset, False
         if name in ("settings", "close"):
             self.menu = name == "settings"
-        elif name in ("stats", "features", "help", "rules"):
+        elif name in ("stats", "features", "help", "rules", "daily"):
             self.menu = name
             if name == "help":
                 table.saw_help()
         elif name == "fullscreen":
             self.toggle_fullscreen()
+        elif name == "daily_play":
+            if table.daily:
+                table.leave_daily()  # Playing it again starts from the same shuffle.
+            if table.start_daily():
+                self.menu, self.note, self.celebrate = False, "", False
+        elif name == "daily_leave":
+            if table.leave_daily():
+                self.menu, self.note, self.celebrate = False, "", False
         elif name.startswith("flag_"):
             flag, value = name.removeprefix("flag_").rsplit("_", 1)
             self.set_flag(flag, value == "1")

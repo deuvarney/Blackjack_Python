@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 import pygame
 
-from . import avatars, cardart, counting, lights, scene, ui
+from . import avatars, cardart, counting, daily, lights, scene, ui
 from . import layout as layout_module
 from .flags import FLAGS
 from .hand import Hand
@@ -212,10 +212,12 @@ def _menu_buttons(table, confirming):
         Button("reset", pygame.Rect(right - 224, top, 224, 34), words, colour, table.between_hands)
     )
     _, right, top = menu_cell(table, len(rows) + 1)
-    more = [("stats", "Stats", 62), ("features", "Features", 86)]
+    more = [("stats", "Stats", 54), ("features", "Features", 80)]
     if table.flags["rule_options"]:
-        more.append(("rules", "Rules", 62))
-    more.append(("fullscreen", "Fullscreen", 104))
+        more.append(("rules", "Rules", 56))
+    if table.flags["daily_challenge"]:
+        more.append(("daily", "Daily", 56))
+    more.append(("fullscreen", "Fullscreen", 98))
     left = right - sum(width + 6 for *_, width in more) + 6
     for name, label, width in more:
         found.append(Button(name, pygame.Rect(left, top, width, 34), label, SLATE))
@@ -320,12 +322,38 @@ def buttons(table, removing=False, menu=False, confirming=False):
         return [_done_button()]
     if menu == "rules":
         return _rule_buttons(table)
+    if menu == "daily":
+        return _daily_buttons(table)
     if menu:
         return _menu_buttons(table, confirming)
     return _play_buttons(table, removing) + _top_bar(table)
 
 
+def _daily_buttons(table):
+    """Start today's challenge, or leave the one being played. Only between hands."""
+    run = table.daily
+    width, gap, ready = 250, 14, table.between_hands
+    low = MENU.bottom - 24 - 46 - gap - 46
+    found = []
+    if run is None or run.finished:
+        words = "Play today's challenge" if run is None else "Play it again"
+        found.append(Button("daily_play", _centred(width, low), words, DEAL_BLUE, ready))
+    if run:
+        words = "Back to my table" if run.finished else "Give up and leave"
+        top = low - 46 - gap if run.finished else low
+        found.append(Button("daily_leave", _centred(width, top), words, SLATE, ready))
+    return [*found, _done_button()]
+
+
+def _centred(width, top):
+    rect = pygame.Rect(0, top, width, 46)
+    rect.centerx = MENU.centerx
+    return rect
+
+
 def _play_buttons(table, removing=False):
+    if table.daily and table.daily.finished and table.between_hands:
+        return [Button("daily", pygame.Rect(392, BAR_Y, 240, 52), "See your result", DEAL_BLUE)]
     if table.broke:
         return [Button("restart", pygame.Rect(392, BAR_Y, 240, 52), "Start over", DEAL_BLUE)]
     if table.between_hands and table.simple:
@@ -746,6 +774,8 @@ class View:
             self.how_to_play(hovered, dt, held)
         elif menu == "rules":
             self.rules_screen(table, hovered, dt, held)
+        elif menu == "daily":
+            self.daily_screen(table, hovered, dt, held)
         elif menu:
             self.menu(table, hovered, confirming, dt, held)
             self.warm(dt)
@@ -832,6 +862,75 @@ class View:
                 topleft=(MENU.x + 34, MENU.y + 104 + 62 * len(rows) + 16 + 17 * line),
             )
         for button in choices:
+            on = button.name == hovered
+            self.button(button, self._ease("menu " + button.name, on, dt), held and on)
+
+    def daily_screen(self, table, hovered, dt, held):
+        canvas = self.canvas
+        dim = pygame.Surface(canvas.area.size, pygame.SRCALPHA)
+        dim.fill((4, 6, 10, 170))
+        canvas.blit(dim, (0, 0))
+        canvas.shadow(MENU.move(0, 10), 24, 170, 22)
+        canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
+        canvas.text("DAILY CHALLENGE", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
+        today = table.today()
+        canvas.text(
+            f"{today:%A} {today.day} {today:%B %Y}",
+            13,
+            ui.MUTED,
+            midtop=(MENU.centerx, MENU.y + 54),
+        )
+        rules = (
+            f"{daily.HANDS} hands from {money(daily.BANKROLL)} on a shoe shuffled the same for "
+            "everyone today. Standard rules, no computer players. Only your first try of the day "
+            "counts."
+        )
+        for line, text in enumerate(wrap(rules, 80 if COMPACT else 62)):
+            canvas.text(text, 12, (206, 214, 228), midtop=(MENU.centerx, MENU.y + 82 + 17 * line))
+        run = table.daily
+        if run and run.finished:
+            gain = run.final - daily.BANKROLL
+            words = f"{money(run.final)}  ({'+' if gain >= 0 else '-'}{money(abs(gain))})"
+            colour = ui.GOOD if gain > 0 else ui.BAD if gain < 0 else ui.WHITE
+            heading = "YOUR RESULT" if run.first else "THIS TRY (NOT RECORDED)"
+            canvas.text(heading, 10, ui.MUTED, "Bold", midtop=(MENU.centerx, MENU.y + 160))
+            canvas.text(words, 26, colour, "Bold", midtop=(MENU.centerx, MENU.y + 176))
+        elif run:
+            heading = f"HAND {run.hand_number} OF {daily.HANDS}"
+            canvas.text(heading, 10, ui.MUTED, "Bold", midtop=(MENU.centerx, MENU.y + 160))
+            canvas.text(
+                money(table.balance), 26, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 176)
+            )
+        else:
+            score = table.daily_scores.get(today.isoformat())
+            canvas.text("TODAY", 10, ui.MUTED, "Bold", midtop=(MENU.centerx, MENU.y + 160))
+            words = "Not played yet" if score is None else money(score)
+            canvas.text(words, 26, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 176))
+        streak = daily.streak(table.daily_scores, today)
+        canvas.text(
+            f"Streak: {streak} day{'s' if streak != 1 else ''}",
+            13,
+            ui.GOLD if streak else ui.MUTED,
+            "Bold",
+            midtop=(MENU.centerx, MENU.y + 216),
+        )
+        days = daily.recent(table.daily_scores, today)
+        width = (MENU.width - 68) // len(days)
+        for n, (day, score) in enumerate(days):
+            x = MENU.x + 34 + width * n + width // 2
+            canvas.text(f"{day:%a}", 11, ui.MUTED, "Bold", midtop=(x, MENU.y + 246))
+            if score is None:
+                canvas.text("-", 13, ui.MUTED, midtop=(x, MENU.y + 264))
+                continue
+            colour = (
+                ui.GOOD
+                if score > daily.BANKROLL
+                else ui.BAD
+                if score < daily.BANKROLL
+                else ui.WHITE
+            )
+            canvas.text(money(score), 13, colour, "Bold", midtop=(x, MENU.y + 264))
+        for button in _daily_buttons(table):
             on = button.name == hovered
             self.button(button, self._ease("menu " + button.name, on, dt), held and on)
 
@@ -1298,6 +1397,9 @@ class View:
                 balance -= table.round.returned  # Not paid until the cards are down.
             bet = table.bet if table.between_hands else table.round.staked
             left, right = ("BANKROLL", money(balance)), ("BET", money(bet))
+            if table.daily:
+                run = table.daily
+                left = (f"DAILY  ·  HAND {run.hand_number} OF {daily.HANDS}", left[1])
         for x, (label, value) in ((16, left), (828, right)):
             box = pygame.Rect(x, BAR_Y - 4, 180, 62)
             self.canvas.panel(box, 14, (30, 37, 50), (19, 24, 34), (58, 70, 90))

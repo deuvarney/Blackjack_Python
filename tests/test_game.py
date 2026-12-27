@@ -1361,3 +1361,76 @@ def test_the_count_is_hidden_when_the_feature_is_off():
     game.press("settings")
     game.press("rules")
     assert not any(b.name.startswith("set_count_") for b in game.buttons())
+
+
+def daily_game(stacked=(), scores=None):
+    from datetime import date
+
+    store = MemoryStore()
+    store.save({"daily_scores": scores or {}, "balance": 250_000})
+    game = features_game(store, stacked=stacked)
+    game.table.today = lambda: date(2026, 12, 27)
+    return game
+
+
+def test_the_daily_challenge_is_started_from_the_settings_and_left_again():
+    game = daily_game()
+    own = game.table.balance
+    click(game, "settings")
+    click(game, "daily")
+    assert game.menu == "daily"
+    click(game, "daily_play")
+    assert not game.menu and game.table.daily and game.table.balance != own
+    click(game, "settings")
+    click(game, "daily")
+    click(game, "daily_leave")
+    assert game.table.daily is None and game.table.balance == own
+
+
+def test_the_bankroll_panel_says_which_hand_of_the_challenge_it_is():
+    game = daily_game()
+    game.table.start_daily()
+    game.sync()
+    game.update(0.05)
+    assert any(b.name == "deal" for b in game.buttons())
+    game.table.daily.hands = 7
+    assert game.table.daily.hand_number == 8
+
+
+def test_a_finished_challenge_offers_its_result_in_place_of_a_deal():
+    game = daily_game()
+    game.table.start_daily()
+    game.table.daily.hands = 19
+    game.press("deal")
+    game.animator.skip()
+    while not game.table.round.over:
+        game.press("stand")
+        game.animator.skip()
+    assert game.table.daily.finished
+    assert not any(b.name == "deal" for b in game.buttons())
+    click(game, "daily")
+    assert game.menu == "daily"
+    assert {"daily_leave", "daily_play"} <= {b.name for b in game.buttons() if b.enabled}
+    click(game, "daily_play")  # Again, from the same shuffle.
+    assert game.table.daily and not game.table.daily.finished and not game.table.daily.first
+
+
+def test_the_daily_button_is_hidden_when_the_feature_is_off():
+    game = features_game(flags="-daily_challenge")
+    game.press("settings")
+    assert not any(b.name == "daily" for b in game.buttons())
+
+
+def test_the_daily_screen_is_drawn_in_both_shapes():
+    for size in ((1024, 768), (892, 412)):
+        game = daily_game(scores={"2026-12-26": 120000, "2026-12-25": 90000, "2026-12-24": 100000})
+        game.window.size = size
+        game.update(0.05)
+        game.menu = "daily"
+        game.update(0.05)
+        game.table.start_daily()
+        game.update(0.05)
+        game.table.daily.finished, game.table.daily.final = True, 130000
+        game.update(0.05)
+        game.table.daily.first = False
+        game.update(0.05)
