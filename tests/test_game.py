@@ -739,3 +739,19 @@ def test_statistics_draw_when_the_record_is_all_one_value():
     game.table.stats.record(0, False, 100_000)  # A push: the chart is a flat line.
     key(game, pygame.K_t)
     game.update(0.1)
+
+
+@pytest.mark.parametrize("count", [1, 40, 156, 312])
+def test_the_discard_pile_is_centred_in_its_outline(count):
+    from blackjack import scene
+
+    front, depth = scene.discard_pile(count, 312)
+    rise = depth * 0.6
+    # Front card, side edge and top edge together.
+    box = pygame.Rect(front.x, front.y - rise, front.w + depth, front.h + rise)
+    outline = scene.DISCARD_SPOT.inflate(
+        14 + scene.DISCARD_DEPTH, 14 + round(scene.DISCARD_DEPTH * 0.6)
+    )
+    assert abs(box.centerx - scene.DISCARD_SPOT.centerx) <= 1
+    assert abs(box.centery - scene.DISCARD_SPOT.centery) <= 1
+    assert outline.contains(box.inflate(-2, -2))
