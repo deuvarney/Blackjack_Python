@@ -70,6 +70,23 @@ Computer players follow basic strategy by their total: they hit, stand, double a
 
 In betting mode the game keeps a record, saved with your bankroll: hands played, won, lost and pushed, win rate, blackjacks, your biggest win, your net result, and a chart of the bankroll after each of the last 200 hands. Press **T**, or use **Statistics** in the settings. Resetting the bankroll keeps the record and shows as a jump on the chart. Simple mode keeps only its session score.
 
+## Feature flags
+
+Features that are built but not ready for everyone are switched on by name, from the command line, the page address or the environment, and last until you close the game:
+
+```sh
+uv run python src/main.py --flags high_stakes
+BLACKJACK_FLAGS=high_stakes uv run python src/main.py
+```
+
+On the web, add `?flags=high_stakes` to the address. Put a `-` before a name to switch off one that is on by default: `?flags=-portraits_v2`. The flags are listed in [src/blackjack/flags.py](src/blackjack/flags.py):
+
+| Flag | Default | What it does | Issue |
+|---|---|---|---|
+| `adaptive_quality` | off | Lower the drawing quality while frames are running slow | #51 |
+| `high_stakes` | off | Tables with higher limits that unlock as the bankroll grows | #27 |
+| `portraits_v2` | on | New, more mature portraits whose heads always lean out of their frames | #40 |
+
 ## Table rules
 
 These are the betting rules. Simple play uses the same shoe and dealer, with hit and stand only.

@@ -10,6 +10,7 @@ from . import assets, storage, view
 from .animation import PACES, Animator
 from .canvas import Canvas
 from .cards import Shoe
+from .flags import Flags
 from .round import Action
 from .rules import RULES
 from .strategy import advise
@@ -57,8 +58,9 @@ def _browser_size():
 
 
 class Game:
-    def __init__(self, store=None, rng=None, stacked=(), dev=False):
+    def __init__(self, store=None, rng=None, stacked=(), dev=False, flags=None):
         pygame.init()
+        self.flags = flags or Flags()
         self.window, self.fullscreen = None, False
         if sys.platform == "emscripten":
             screen = pygame.display.set_mode(_browser_size())

@@ -29,7 +29,8 @@ src/blackjack/
   bots.py            how computer players play
   themes.py          the colours of each theme
   storage.py         save file or browser storage
-  devmode.py         --seed and --cards
+  devmode.py         --seed, --cards and --flags
+  flags.py           feature flags and their defaults
   animation.py       card movement over time
   view.py            layout and controls
   canvas.py          table coordinates to screen pixels
@@ -47,11 +48,12 @@ docs/ROADMAP.md
 
 ## Things to know
 
-- `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `stats.py`, `strategy.py`, `bots.py`, `animation.py`, `themes.py` and `devmode.py` must not import pygame.
+- `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `stats.py`, `strategy.py`, `bots.py`, `animation.py`, `themes.py`, `flags.py` and `devmode.py` must not import pygame.
 - `Round.actions()` is the only source of what is allowed. `act()` ignores anything else, and the interface shows exactly those actions.
 - The layout is measured on a 1024x768 table; `canvas.py` scales it to the screen. Draw through the `Canvas`, never straight on the screen, and make images at `canvas.px()` of their size so they stay sharp. Mouse positions go through `Game.table_point`.
 - Cache anything that takes long to draw, keyed by scale, and bound the cache: resizing makes new scales. The browser is slower than the desktop, so it stops at `WEB_MAX_SCALE`.
 - Simple mode is a `Round` with `simple=True`: no bet, hit and stand only.
+- A new feature starts as a line in `FLAGS` (`flags.py`) and an `if flags["name"]` where it plugs in, and the README's table lists it (a test checks). Make it the default when it is done; delete the flag and the old way once it has been the default a while. Flags are never saved.
 - Settings live on `Table`: their allowed values in `CHOICES`, a new player's in `DEFAULTS`. Tests set the default number of computer players to 0 so stacked cards land where expected.
 - With computer players the deal goes round the seats from the right of the screen, so stacked cards are not in the plain order above. `--cards` in developer mode turns them off.
 - A reshuffle is only drawn: `Table.deal()` shuffles at once and notes `shuffled_from`; the `Animator` holds the first card back while `shuffling()`, and the view counts the piles from that number.

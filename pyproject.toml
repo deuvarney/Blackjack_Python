@@ -45,6 +45,7 @@ ignore = ["E501"]  # the formatter handles wrapping
 python_version = "3.12"
 mypy_path = "src"
 files = [
+    "src/blackjack/flags.py",
     "src/blackjack/rules.py",
     "src/blackjack/stats.py",
     "src/blackjack/cards.py",
