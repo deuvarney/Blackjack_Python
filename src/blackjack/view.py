@@ -669,13 +669,14 @@ class View:
             spans = [("Dealer shows", 13, ui.WHITE), ("A" if up == 11 else str(up), 24, ui.WHITE)]
         if animator.settled(round_.dealer.cards[0]):  # Not before it can be seen.
             self.badge((MIDDLE, DEALER_Y + CARD_SIZE[1] + 6), [spans])
-        if busy:
-            return  # Don't give away a card that is still in the air.
+        finished = round_.over and not busy  # Results wait for the dealer's last card.
         hands = round_.hands
         crowded = bool(round_.others)
         for index, hand in enumerate(hands):
+            if not all(animator.at_rest(card) for card in hand.cards):
+                continue  # Don't give away a card that is still in the air.
             border = None
-            if round_.over:
+            if finished:
                 won = hand.result in (Result.BLACKJACK, Result.WIN, Result.DEALER_BUST)
                 border = ui.GOOD if won else ui.MUTED if hand.result is Result.PUSH else ui.BAD
             elif len(hands) > 1 and index == round_.active:
@@ -686,7 +687,7 @@ class View:
                 lines = [total_spans(hand, 18, 10), [(money(hand.bet), 11, ui.MUTED)]]
             else:
                 lines = [total_spans(hand, 22) + [(money(hand.bet), 12, ui.MUTED)]]
-                if round_.over:
+                if finished:
                     lines.append([(explain(hand, round_.dealer), 11, border)])
             below = PLAYER_Y + CARD_SIZE[1] * card_scale(len(hands), crowded) + 5
             self.badge((hand_centre(index, len(hands), crowded), below), lines, border)

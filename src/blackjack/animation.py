@@ -163,6 +163,11 @@ class Animator:
             return False
         return sprite.flip_at is None or self.now >= sprite.flip_at + sprite.flip_time
 
+    def at_rest(self, card):
+        """Settled and not sliding to a new place, so a label beside it won't run ahead."""
+        sprite = self.sprites[id(card)]
+        return self.settled(card) and (sprite.dealing or self.now >= sprite.start + sprite.duration)
+
     def look(self, card):
         """How a card looks now, or None if it has not been dealt yet."""
         sprite = self.sprites[id(card)]

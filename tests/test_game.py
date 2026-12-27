@@ -637,3 +637,41 @@ def test_the_shuffle_is_slower_at_a_slow_card_speed():
         game.press("deal")
         times[speed] = game.animator.shuffle_for
     assert times["fast"] < times["slow"]
+
+
+def shown_words(game, monkeypatch):
+    """Every word a badge shows during the next update, as one list."""
+    words = []
+    original = game.view.badge
+
+    def record(centre, lines, border=None):
+        words.extend(span[0] for line in lines for span in line)
+        original(centre, lines, border)
+
+    monkeypatch.setattr(game.view, "badge", record)
+    return words
+
+
+@pytest.mark.parametrize(
+    ("cards", "word"),
+    [
+        (("10", "6", "6", "9", "10"), "BUST"),  # Hit a 16 and bust.
+        (("A", "6", "K", "9"), "BLACKJACK"),  # Dealt a natural.
+    ],
+)
+def test_your_total_shows_once_your_cards_land_while_the_dealer_is_still_busy(
+    cards, word, monkeypatch
+):
+    game = make_game(*cards)
+    game.press("deal")
+    if word == "BUST":
+        game.animator.skip()
+        game.press("hit")
+    mine = game.table.round.hands[0].cards
+    words = shown_words(game, monkeypatch)
+    while not all(game.animator.settled(card) for card in mine):
+        game.update(0.02)
+    assert game.table.round.over and game.animator.busy  # The dealer is still turning cards.
+    words.clear()
+    game.update(0.0)
+    assert word in words
