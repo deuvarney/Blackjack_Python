@@ -2,8 +2,9 @@
 
 from types import SimpleNamespace
 
-from .round import Round
+from .round import Result, Round
 from .rules import RULES
+from .stats import Stats
 from .themes import THEMES
 
 MODES = ("simple", "betting")
@@ -50,6 +51,8 @@ class Table:
         self.round = None
         self.shuffled = False  # Whether the last deal started with a shuffle.
         self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
+        self.stats = Stats.from_dict(saved.get("stats"))
+        self._counted: Round | None = None  # The last round added to the record.
         self._fit_bet()
 
     @staticmethod
@@ -88,10 +91,15 @@ class Table:
 
     def reset_bankroll(self):
         if self.between_hands:
-            self.balance = self.rules.start_bankroll
-            self.bet = self.rules.min_bet
-            self.round = None
-            self.save()
+            self._restart()
+
+    def _restart(self):
+        self.balance = self.rules.start_bankroll
+        self.bet = self.rules.min_bet
+        self.round = None
+        if self.stats.hands:  # The chart shows the jump back up.
+            self.stats.note_balance(self.balance)
+        self.save()
 
     def _fit_bet(self):
         """Keep the bet, or fall back to the minimum if it is no longer covered."""
@@ -156,11 +164,20 @@ class Table:
             if round_.simple:
                 self.score[round_.outcome] += 1
             else:
+                if self._counted is not round_:
+                    self._counted = round_
+                    natural = any(hand.result is Result.BLACKJACK for hand in round_.hands)
+                    self.stats.record(round_.net, natural, self.balance)
                 self._fit_bet()
         # Saved after every move, so leaving mid-hand can't take a bet back.
         self.save()
 
     def save(self):
-        data = {"balance": self.balance, "bet": self.bet, "mode": self.mode}
+        data = {
+            "balance": self.balance,
+            "bet": self.bet,
+            "mode": self.mode,
+            "stats": self.stats.to_dict(),
+        }
         data.update({name: getattr(self, name) for name in CHOICES})
         self.store.save(data)

@@ -675,3 +675,67 @@ def test_your_total_shows_once_your_cards_land_while_the_dealer_is_still_busy(
     words.clear()
     game.update(0.0)
     assert word in words
+
+
+def play_hands(game, count):
+    """Play hands quickly, standing on everything."""
+    for _ in range(count):
+        game.press("deal")
+        game.animator.skip()
+        if game.table.round.phase.value == "insurance":
+            game.press("decline")
+        while not game.table.round.over:
+            game.press("stand")
+        game.animator.skip()
+
+
+def test_statistics_open_from_the_table_by_key_and_close_the_same_way():
+    game = make_game()
+    key(game, pygame.K_t)
+    assert game.menu == "stats"
+    assert [b.name for b in game.buttons()] == ["close"]
+    key(game, pygame.K_t)
+    assert not game.menu
+
+
+def test_statistics_close_with_escape_and_with_done():
+    game = make_game()
+    key(game, pygame.K_t)
+    key(game, pygame.K_ESCAPE)
+    assert not game.menu
+    key(game, pygame.K_t)
+    click(game, "close")
+    assert not game.menu
+
+
+def test_statistics_open_from_the_settings_menu():
+    game = make_game()
+    click(game, "settings")
+    assert "stats" in {b.name for b in game.buttons()}
+    click(game, "stats")
+    assert game.menu == "stats"
+
+
+def test_other_keys_do_nothing_while_statistics_are_open():
+    game = make_game()
+    key(game, pygame.K_t)
+    key(game, pygame.K_RETURN)
+    assert game.table.round is None
+
+
+@pytest.mark.parametrize("hands", [0, 1, 12])
+@pytest.mark.parametrize("theme", sorted(themes.THEMES))
+def test_statistics_draw_for_every_theme_with_any_record(hands, theme):
+    game = make_game()
+    game.table.configure("theme", theme)
+    play_hands(game, hands)
+    key(game, pygame.K_t)
+    game.update(0.1)
+    assert game.table.stats.hands == hands
+
+
+def test_statistics_draw_when_the_record_is_all_one_value():
+    game = make_game()
+    game.table.stats.record(0, False, 100_000)  # A push: the chart is a flat line.
+    key(game, pygame.K_t)
+    game.update(0.1)

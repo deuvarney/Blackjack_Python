@@ -215,3 +215,64 @@ def test_settings_are_saved_and_bad_values_ignored(tmp_path, monkeypatch):
     game.configure("speed", "warp")
     again = table(store)
     assert (again.bots, again.theme, again.speed) == (4, "royale", "normal")
+
+
+def play(game, *actions):
+    game.deal()
+    for action in actions:
+        game.act(action)
+
+
+def test_finished_hands_are_added_to_the_record():
+    game = table(stacked=["10", "9", "9", "8"])  # 19 against 17: a win.
+    game.add_chip(2_000)
+    play(game, Action.STAND)
+    stats = game.stats
+    assert (stats.hands, stats.wins, stats.net) == (1, 1, 2_500)
+
+
+def test_a_hand_is_counted_once_however_often_the_table_is_saved():
+    game = table(stacked=["10", "9", "9", "8"])
+    play(game, Action.STAND)
+    game.save()
+    game.act(Action.STAND)  # Ignored: the round is over.
+    assert game.stats.hands == 1
+
+
+def test_a_blackjack_is_counted_and_pays_its_full_amount():
+    game = table(stacked=["A", "9", "K", "8"])
+    game.clear_bet()
+    game.add_chip(10_000)
+    game.deal()
+    assert game.round.over
+    assert (game.stats.blackjacks, game.stats.biggest_win) == (1, 15_000)
+
+
+def test_hands_in_simple_mode_are_not_in_the_record():
+    game = table(stacked=["10", "9", "9", "8"])
+    game.set_mode("simple")
+    play(game, Action.STAND)
+    assert game.stats.hands == 0
+
+
+def test_the_record_is_saved_between_sessions(tmp_path):
+    store = FileStore(tmp_path / "save.json")
+    game = table(store, stacked=["10", "9", "9", "8"])
+    play(game, Action.STAND)
+    assert table(store).stats == game.stats
+
+
+def test_a_damaged_record_does_not_stop_the_game(tmp_path):
+    path = tmp_path / "save.json"
+    path.write_text(json.dumps({"balance": 99_500, "stats": {"hands": "many"}}))
+    game = table(FileStore(path))
+    assert (game.balance, game.stats.hands) == (99_500, 0)
+
+
+def test_resetting_the_bankroll_adds_a_point_to_the_chart():
+    game = table(stacked=["10", "9", "9", "8"])
+    play(game, Action.STAND)
+    before = len(game.stats.history)
+    game.reset_bankroll()
+    assert len(game.stats.history) == before + 1
+    assert game.stats.history[-1] == 100_000
