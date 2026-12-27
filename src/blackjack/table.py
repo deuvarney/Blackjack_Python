@@ -67,6 +67,7 @@ class Table:
             if isinstance(chosen, dict)
             else {}
         )
+        self.help_seen = saved.get("help_seen") is True  # Opened the how-to-play once.
         self.round = None
         self.shuffled = False  # Whether the last deal started with a shuffle.
         self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
@@ -107,6 +108,11 @@ class Table:
         )
         if not self.tables:
             self.rules = self.base_rules
+
+    def saw_help(self):
+        if not self.help_seen:
+            self.help_seen = True
+            self.save()
 
     def refresh_stakes(self):
         """The tables were switched on or off: sit at one that is open now."""
@@ -287,6 +293,7 @@ class Table:
             "stats": self.stats.to_dict(),
             "simple_stats": self.simple_stats.to_dict(),
             "flags": self.chosen_flags,
+            "help_seen": self.help_seen,
         }
         data.update({name: getattr(self, name) for name in CHOICES})
         self.store.save(data)

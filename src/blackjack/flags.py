@@ -36,6 +36,12 @@ FLAGS = {
         91,
         "Wide-screen layout",
     ),
+    "how_to_play": Flag(
+        True,
+        "A ? button next to the settings that explains the game and its keys",
+        92,
+        "How to play",
+    ),
     "portraits_v2": Flag(
         True,
         "New, more mature portraits whose heads always lean out of their frames",

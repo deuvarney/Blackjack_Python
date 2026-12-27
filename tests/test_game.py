@@ -185,6 +185,7 @@ def test_switching_modes_by_mouse_and_keyboard():
         "deal",
         "mode_betting",
         "settings",
+        "help",
     }
     click(game, "deal")
     shown = {b.name for b in view.buttons(game.table)}
@@ -1165,3 +1166,28 @@ def test_the_full_screen_button_asks_the_page(monkeypatch):
     document.fullscreenElement = object()
     game.press("fullscreen")
     assert asked == ["in", "out"]
+
+
+def test_the_how_to_play_page_opens_closes_and_is_remembered():
+    store = MemoryStore()
+    game = features_game(store)
+    assert not game.table.help_seen
+    click(game, "help")
+    assert game.menu == "help" and game.table.help_seen and store.load()["help_seen"]
+    assert {b.name for b in game.buttons()} == {"close"}
+    for _ in range(3):
+        game.update(0.1)
+    click(game, "close")
+    assert not game.menu
+    key(game, pygame.K_F1)
+    assert game.menu == "help"
+    key(game, pygame.K_F1)  # The key that opened it closes it.
+    assert not game.menu
+    assert features_game(store).table.help_seen
+
+
+def test_the_help_button_follows_its_feature():
+    off = features_game(flags="-how_to_play")
+    assert "help" not in {b.name for b in off.buttons()}
+    key(off, pygame.K_F1)
+    assert not off.menu
