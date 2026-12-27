@@ -19,8 +19,10 @@ art = [
     "numpy>=2.5.5",
 ]
 dev = [
+    "mypy>=2.5.0",
     "pygbag>=0.9.3",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
 ]
 web = [
@@ -33,3 +35,25 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
 ignore = ["E501"]  # the formatter handles wrapping
+
+# Types are checked for the modules that must not import pygame: the rules and their helpers.
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+files = [
+    "src/blackjack/rules.py",
+    "src/blackjack/cards.py",
+    "src/blackjack/hand.py",
+    "src/blackjack/round.py",
+    "src/blackjack/table.py",
+    "src/blackjack/strategy.py",
+    "src/blackjack/bots.py",
+    "src/blackjack/animation.py",
+    "src/blackjack/themes.py",
+    "src/blackjack/devmode.py",
+]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+follow_imports = "silent"

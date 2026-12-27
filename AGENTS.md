@@ -8,6 +8,8 @@ pygame-ce blackjack that runs on the desktop and, through pygbag, in the browser
 uv run python src/main.py [--seed N] [--cards A,8,K,8]
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
+uv run mypy                            # the modules that must not import pygame
+uv run pytest --cov=blackjack          # CI requires 95% (it was 97% when set)
 uv run python tools/build_web.py       # web build into src/build/web
 uv run --group web pytest -m web       # needs network and `playwright install chromium`
 ```
@@ -56,6 +58,7 @@ docs/ROADMAP.md
 - pygbag bundles everything under `src/`, so tests and tools stay outside it.
 - Build the web version with `tools/build_web.py`, not pygbag directly: it passes our page, icon and start-without-a-click option.
 - `web/page.tmpl` is pygbag's default page with our loading screen. Compare it with the new default when upgrading pygbag. `src/main.py` hides `#splash` once the first frame is drawn.
+- `mypy` is configured in `pyproject.toml` for the pygame-free modules only. Add a module to its `files` list when it joins them.
 - The browser runs Python 3.12: no newer syntax. Audio must be OGG.
 - A Python error in the browser leaves the last frame on screen. `src/main.py` sends the traceback to the console, which the smoke test reads.
 - The smoke test finds the Deal button through `view.buttons()` and recognises the table by the violet felt of the default theme.

@@ -56,10 +56,10 @@ def chart(hand, up_value, can_split):
     if can_split:
         row = PAIRS[hand.cards[0].value]
     else:
-        table = SOFT if hand.soft else HARD
-        row = table.get(hand.value)
-        if row is None:
+        found = (SOFT if hand.soft else HARD).get(hand.value)
+        if found is None:
             return "S" if hand.value >= 17 else "H"
+        row = found
     return row.split()[column]
 
 
