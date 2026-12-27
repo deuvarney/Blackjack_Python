@@ -64,6 +64,7 @@ docs/ROADMAP.md
 - Offline play is `web/sw.js` (a template: `build_web.py` fills in `VERSION` and `SHELL_FILES`), `web/manifest.webmanifest` and the script in `page.tmpl`. The version hashes the sources, not pygbag's archive, which differs on every build. A file the page needs offline must be in `SHELL_FILES`; pygbag's runtime from `pygame-web.github.io` is kept as it loads, so change `RUNTIME_HOST` if pygbag moves its CDN. A new worker waits until the player accepts it, so a reload never ends a hand. Browser tests: offline start and the update path.
 - `web/page.tmpl` is pygbag's default page with our loading screen. Compare it with the new default when upgrading pygbag. `src/main.py` hides `#splash` once the first frame is drawn.
 - `mypy` is configured in `pyproject.toml` for the pygame-free modules only. Add a module to its `files` list when it joins them.
+- `pygame-ce` is pinned to the version pygbag's CDN gives the browser (Dependabot ignores it). A browser test fails when they differ; then bump the pin to the new one.
 - The browser runs Python 3.12: no newer syntax. Audio must be OGG.
 - A Python error in the browser leaves the last frame on screen. `src/main.py` sends the traceback to the console, which the smoke test reads.
 - The smoke test finds the Deal button through `view.buttons()` and recognises the table by the violet felt of the default theme.
