@@ -1007,6 +1007,70 @@ def test_the_number_keys_are_the_chips_of_the_table():
 
 def test_the_stakes_row_is_in_the_settings_only_when_the_flag_is_on():
     on = Game(store=MemoryStore(), flags=Flags.parse("high_stakes"))
-    off = make_game()
+    off = Game(store=MemoryStore(), flags=Flags.parse("-high_stakes"))
     assert any(b.name.startswith("set_stakes_") for b in view._menu_buttons(on.table, False))
     assert not any(b.name.startswith("set_stakes_") for b in view._menu_buttons(off.table, False))
+
+
+def features_game(store=None, flags=""):
+    game = Game(store=store or MemoryStore(), flags=Flags.parse(flags))
+    pygame.event.clear()
+    return game
+
+
+def test_features_are_switched_in_the_settings_and_the_choice_is_saved():
+    store = MemoryStore()
+    game = features_game(store)
+    assert game.flags["high_stakes"] and not game.flags["adaptive_quality"]
+    click(game, "settings")
+    click(game, "features")
+    assert game.menu == "features"
+    click(game, "flag_adaptive_quality_1")
+    click(game, "flag_portraits_v2_0")
+    assert game.quality.enabled and game.view.people is avatars.CLASSIC_PEOPLE
+    assert store.load()["flags"] == {"adaptive_quality": True, "portraits_v2": False}
+    click(game, "close")
+    again = features_game(store)  # The next session starts the same way.
+    assert again.flags["adaptive_quality"] and not again.flags["portraits_v2"]
+    assert again.quality.enabled and again.view.people is avatars.CLASSIC_PEOPLE
+
+
+def test_switching_off_the_higher_stakes_moves_to_the_low_table():
+    store = MemoryStore()
+    store.save({"balance": 3_000_000, "best": 3_000_000})
+    game = features_game(store)
+    game.configure("stakes", 2)
+    assert game.table.stakes == "High"
+    game.press("settings")
+    game.press("features")
+    game.press("flag_high_stakes_0")
+    assert game.table.stakes == "Low" and game.table.rules.max_bet == 50_000
+    assert not any(b.name.startswith("set_stakes_") for b in view.buttons(game.table, menu=True))
+    game.press("flag_high_stakes_1")
+    assert game.table.unlocked("High")  # What was earned is still there.
+
+
+def test_a_feature_named_on_the_command_line_cannot_be_changed_in_settings():
+    game = features_game(flags="-portraits_v2")
+    game.press("settings")
+    game.press("features")
+    names = {b.name for b in game.buttons() if b.enabled}
+    assert "flag_portraits_v2_1" not in names
+    assert "flag_adaptive_quality_1" in names
+
+
+def test_the_stakes_feature_waits_for_the_end_of_the_hand():
+    game = features_game()
+    game.press("deal")
+    game.press("settings")
+    game.press("features")
+    assert "flag_high_stakes_0" not in {b.name for b in game.buttons() if b.enabled}
+
+
+def test_damaged_saved_features_are_ignored():
+    store = MemoryStore()
+    store.save({"flags": {"adaptive_quality": "yes", "nonsense": True, "high_stakes": False}})
+    game = features_game(store)
+    assert not game.flags["adaptive_quality"] and not game.flags["high_stakes"]
+    store.save({"flags": 5})
+    assert features_game(store).flags["high_stakes"]
