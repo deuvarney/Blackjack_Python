@@ -17,6 +17,13 @@ CARD_SIZE = cardart.SIZE
 MIDDLE = SIZE[0] // 2
 DEALER_Y, PLAYER_Y = 160, 404
 SHOE_POS = (848, 172)
+SHOE_CENTRE, DISCARDS_CENTRE = (899, 222), (111, 222)  # Of the piles the shuffle moves between.
+RIFFLE_CARDS, RIFFLE_GAP, RIFFLE_FLIGHT = (
+    9,
+    0.07,
+    0.34,
+)  # A card hops for this share of the shuffle.
+RIFFLE_SCALE = 0.7
 BAR_Y = 702  # The row of controls under the table.
 PLAY_WIDTH = 760  # Shared between split hands.
 CROWDED_WIDTH = 344  # For all your cards, with computer players either side.
@@ -310,6 +317,11 @@ def banner(table):
     return Banner(headline, colour, "  ·  ".join(details))
 
 
+def shuffle_progress(done):
+    """Eases in and out, 0 to 1."""
+    return done * done * (3 - 2 * done)
+
+
 def total_spans(hand, big=24, small=12):
     """A hand's total as coloured words and a large number."""
     if hand.natural:
@@ -371,7 +383,14 @@ class View:
         """advice is the button the coach suggests, note its last correction."""
         self.time += dt
         busy = animator.busy
-        news = None if busy else banner(table)
+        shuffling = animator.shuffling()
+        news = (
+            Banner("SHUFFLING", ui.MUTED)
+            if shuffling is not None
+            else None
+            if busy
+            else banner(table)
+        )
         self.lights.update(dt)
         canvas = self.canvas
         canvas.blit(scene.backdrop(SIZE, table.theme, canvas.scale), (0, 0))
@@ -385,11 +404,18 @@ class View:
             self.lights.felt(canvas, table.theme)
         back = cardart.back(canvas.scale)
         on_table = len(table.round.dealt) if table.round else 0
-        used = max(0, table.shoe.size - len(table.shoe.cards) - on_table)
-        scene.discards(canvas, back, used, table.shoe.size)
-        # Cards leave the shoe one at a time, as they are seen to be dealt.
-        left = len(table.shoe.cards) + animator.waiting
-        scene.shoe(canvas, back, left, table.shoe.size, table.shoe.cut)
+        size = table.shoe.size
+        if shuffling is None:
+            used = max(0, size - len(table.shoe.cards) - on_table)
+            # Cards leave the shoe one at a time, as they are seen to be dealt.
+            left = len(table.shoe.cards) + animator.waiting
+        else:  # The discards riffle back into the shoe, and the counts follow.
+            moved = round((size - table.shuffled_from) * shuffle_progress(shuffling))
+            used, left = size - table.shuffled_from - moved, table.shuffled_from + moved
+        scene.discards(canvas, back, used, size)
+        scene.shoe(canvas, back, left, size, table.shoe.cut)
+        if shuffling is not None:
+            self.riffle(shuffling)
         if not table.simple:
             self.bets(table)
         if table.round:
@@ -592,6 +618,20 @@ class View:
             under = (x + width / 2 + 3 + lift * 0.5, y + height / 2 + 6 + lift * 0.4)
             canvas.place(cast, center=under)
             canvas.place(image, center=(x + width / 2, y + height / 2 - lift))
+
+    def riffle(self, done):
+        """Cards hopping from the discards to the shoe, one after another, over the shuffle."""
+        canvas, zoom = self.canvas, self.canvas.scale
+        across = round(CARD_SIZE[0] * RIFFLE_SCALE)
+        for number in range(RIFFLE_CARDS):
+            left = (done - number * RIFFLE_GAP) / RIFFLE_FLIGHT
+            if not 0 < left < 1:
+                continue
+            x = DISCARDS_CENTRE[0] + (SHOE_CENTRE[0] - DISCARDS_CENTRE[0]) * shuffle_progress(left)
+            lift = math.sin(math.pi * left) * 34
+            y = DISCARDS_CENTRE[1] - lift + (number % 3 - 1) * 4
+            spin = (number % 2 * 2 - 1) * 18 * math.sin(math.pi * left)
+            canvas.place(cardart.tilted(None, across, round(spin / 3) * 3, zoom), center=(x, y))
 
     def badge(self, centre, lines, border=None):
         """A small dark label. Each line is a list of (words, size, colour), side by side."""
