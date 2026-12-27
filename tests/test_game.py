@@ -315,7 +315,7 @@ def test_computer_players_cards_are_on_screen(seat):
 def test_every_face_can_pull_every_expression():
     make_game()
     for persona in [*avatars.PEOPLE.values(), avatars.DEALER]:
-        source = avatars.SOURCE_SIZE["dealer" if persona == avatars.DEALER else "seat"]
+        source = avatars.SOURCE_SIZE["dealer_hires" if persona == avatars.DEALER else "seat"]
         assert [layer.get_size() for layer in avatars.layers(persona)] == [(source,) * 2] * 3
         for expression in avatars.EXPRESSIONS:
             mood = avatars.Mood(1)
@@ -1434,3 +1434,15 @@ def test_the_daily_screen_is_drawn_in_both_shapes():
         game.update(0.05)
         game.table.daily.first = False
         game.update(0.05)
+
+
+def test_the_dealer_has_larger_layers_on_the_desktop_only(monkeypatch):
+    make_game()
+    desktop = avatars.layers(avatars.DEALER)[0].get_height()
+    classic = avatars.layers(avatars.CLASSIC_DEALER)[0].get_height()
+    avatars.layers.cache_clear()
+    monkeypatch.setattr(avatars.sys, "platform", "emscripten")
+    web = avatars.layers(avatars.DEALER)[0].get_height()
+    avatars.layers.cache_clear()
+    assert desktop == avatars.SOURCE_SIZE["dealer_hires"]
+    assert web == classic == avatars.SOURCE_SIZE["dealer"]
