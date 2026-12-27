@@ -10,10 +10,12 @@ Needs network access (pygbag loads its runtime from a CDN). Run with:
 import functools
 import http.server
 import random
+import re
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 import pygame
@@ -62,6 +64,19 @@ def felt_share(page, path):
         red, green, blue = image.get_at(point)[:3]
         violet += blue > red + 20 and blue > green + 30
     return violet / len(points)
+
+
+def test_declared_pictures_are_served(site):
+    """The icon, home-screen icon and link preview the page names all load from the build."""
+    page = urllib.request.urlopen(site).read().decode()
+    names = re.findall(
+        r'(?:rel="(?:icon|apple-touch-icon)"[^>]* href|og:image" content)="([^"]+)"', page
+    )
+    assert len(names) == 3, names
+    for name in names:
+        name = name.removeprefix("https://deuvarney.github.io/Blackjack_Python/")
+        with urllib.request.urlopen(site + name) as reply:
+            assert reply.status == 200 and reply.headers["Content-Type"] == "image/png", name
 
 
 def test_web_build_starts(site, tmp_path):

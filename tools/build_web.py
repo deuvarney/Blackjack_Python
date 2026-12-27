@@ -3,6 +3,7 @@
 uv run python tools/build_web.py
 """
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,13 @@ OPTIONS = [
     "--ume_block", "0",  # Start without waiting for a click.
 ]  # fmt: skip
 
+# Files from web/ that sit beside the page: pygbag copies only the icon it is given.
+EXTRAS = ["apple-touch-icon.png", "preview.png"]
+
 if __name__ == "__main__":
     command = [sys.executable, "-m", "pygbag", *OPTIONS, "--build", "src/main.py"]
-    sys.exit(subprocess.run(command, cwd=ROOT).returncode)
+    code = subprocess.run(command, cwd=ROOT).returncode
+    if code == 0:
+        for name in EXTRAS:
+            shutil.copy(ROOT / "web" / name, ROOT / "src" / "build" / "web" / name)
+    sys.exit(code)
