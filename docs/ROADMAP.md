@@ -17,6 +17,7 @@
 | Fixes | Long hands stay clear of other players; no replayed confetti | #43, #44 |
 | Project | Web page with a loading screen, its own icon and no click to start | #45 |
 | Look | Drawn at the screen's resolution; resizable window and fullscreen | #47 |
+| Project | One required check with a skip label for browser tests; types and coverage; MIT licence; page description, link preview and icons; README picture and diagram; protected master | #53–#58 |
 
 ## Planned
 
