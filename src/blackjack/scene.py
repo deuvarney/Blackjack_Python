@@ -363,12 +363,28 @@ def shoe(canvas, back, remaining, size, cut):
     canvas.text(f"{remaining} cards", 11, (200, 230, 214), center=(front.centerx + 8, 292))
 
 
+DISCARD_SPOT = pygame.Rect(78, 176, 66, 92)  # Where one card would lie: the outline's middle.
+DISCARD_DEPTH = 20  # How thick the pile is when every card is in it.
+
+
+def discard_pile(count, size):
+    """(front card, depth) of the pile, placed so that the whole pile, edges and all, is
+    centred on the outline and not just its front card."""
+    depth = 3 + count * DISCARD_DEPTH / size
+    rise = depth * 0.6
+    front = pygame.Rect(0, 0, *DISCARD_SPOT.size)
+    front.x = round(DISCARD_SPOT.centerx - (front.w + depth) / 2)
+    front.y = round(DISCARD_SPOT.centery - (front.h - rise) / 2)
+    return front, depth
+
+
 def discards(canvas, back, count, size):
-    front = pygame.Rect(78, 176, 66, 92)
-    canvas.panel(front.inflate(14, 14), 10, (0, 0, 0), (10, 10, 10), (170, 186, 180), 90)
+    full = DISCARD_SPOT.inflate(14 + DISCARD_DEPTH, 14 + round(DISCARD_DEPTH * 0.6))
+    canvas.panel(full, 10, (0, 0, 0), (10, 10, 10), (170, 186, 180), 90)
     if count:
-        _block(canvas, front, 3 + count * 34 / size, back)
-    canvas.text("DISCARDS", 11, (200, 230, 214), center=(front.centerx + 4, 292))
+        front, depth = discard_pile(count, size)
+        _block(canvas, front, depth, back)
+    canvas.text("DISCARDS", 11, (200, 230, 214), center=(DISCARD_SPOT.centerx + 4, 292))
 
 
 def bet_spot(canvas, centre, active=False, size=(112, 56)):
