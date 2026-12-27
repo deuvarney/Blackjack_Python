@@ -27,7 +27,9 @@ jobs:
     - uses: astral-sh/setup-uv@v10.4.2
     - run: uv run --locked ruff check .
     - run: uv run --locked ruff format --check .
-    - run: uv run --locked pytest
+    - run: uv run --locked mypy
+    - name: Unit tests with coverage
+      run: uv run --locked pytest --cov=blackjack --cov-report=term-missing --cov-fail-under=95
     - name: Build the web version
       run: uv run --locked python tools/build_web.py
     - name: Note the skipped tests

@@ -78,6 +78,8 @@ The coach outlines the move [basic strategy](https://en.wikipedia.org/wiki/Black
 uv run pytest                    # tests, no window needed
 uv run ruff check .              # lint
 uv run ruff format .             # format
+uv run mypy                      # types, for the rules and their helpers
+uv run pytest --cov=blackjack    # tests with coverage
 
 # build the web version and run it in a headless browser
 uv run --group web playwright install chromium

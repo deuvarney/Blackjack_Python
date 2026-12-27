@@ -27,6 +27,15 @@ DEFAULTS = {
 
 
 class Table:
+    # The settings in CHOICES, set from the save file in __init__.
+    coach: bool
+    sound: bool
+    bots: int
+    speed: str
+    theme: str
+    lights: bool
+    round: Round | None
+
     def __init__(self, shoe, store, rules=RULES):
         self.shoe, self.store, self.rules = shoe, store, rules
         saved = store.load()
@@ -124,13 +133,13 @@ class Table:
             self.round = Round(self.shoe, 0, nothing, self.rules, True, self.bots)
         else:
             self.round = Round(self.shoe, self.bet, self, self.rules, False, self.bots)
-        self._after_move()
+        self._after_move(self.round)
         return True
 
     def act(self, action):
         if self.round is None or not self.round.act(action):
             return False
-        self._after_move()
+        self._after_move(self.round)
         return True
 
     def start_over(self):
@@ -140,10 +149,10 @@ class Table:
             self.round = None
             self.save()
 
-    def _after_move(self):
-        if self.round.over:
-            if self.round.simple:
-                self.score[self.round.outcome] += 1
+    def _after_move(self, round_):
+        if round_.over:
+            if round_.simple:
+                self.score[round_.outcome] += 1
             else:
                 self._fit_bet()
         # Saved after every move, so leaving mid-hand can't take a bet back.
