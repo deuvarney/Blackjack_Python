@@ -103,6 +103,10 @@ The loading screen is [web/page.tmpl](web/page.tmpl), adapted from [pygbag](http
 
 The page's icons and link preview picture are made by `tools/make_icon.py` and `tools/make_preview.py`. Run them again if the look changes.
 
+## Licence
+
+The code is under the [MIT licence](LICENSE). The sounds and the font keep their own licences, below.
+
 ## Credits
 
 Sounds are from [Casino Audio](https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips) by [Kenney](https://kenney.nl), public domain (CC0). The font is [Poppins](https://github.com/itfoundry/Poppins), under the [SIL Open Font License](src/assets/fonts/OFL.txt). Cards, table and lights are drawn by the game. The dealer's and players' heads and shoulders are sculpted and lit by [tools/render_avatars.py](tools/render_avatars.py), and the game draws their eyes, brows and mouths as they move. The tool needs running only when the sculptures change:
