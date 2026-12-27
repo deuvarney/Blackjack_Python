@@ -111,7 +111,7 @@ class Round:
                     and len(self.hands) < self.rules.max_hands
                 ):
                     allowed.add(Action.SPLIT)
-            if len(self.hands) == 1:
+            if len(self.hands) == 1 and self.rules.surrender:
                 allowed.add(Action.SURRENDER)
         return allowed
 
@@ -206,7 +206,9 @@ class Round:
     def _dealer_turn(self):
         # The dealer only draws if someone's hand still depends on it.
         if any(not (h.bust or h.surrendered or h.natural) for h in self.hands + self.others):
-            while self.dealer.value < 17:
+            while self.dealer.value < 17 or (
+                self.rules.hit_soft_17 and self.dealer.value == 17 and self.dealer.soft
+            ):
                 self._deal(self.dealer)
         self._settle()
 

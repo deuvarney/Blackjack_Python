@@ -89,6 +89,7 @@ On the web, add `?flags=high_stakes` to the address. Put a `-` before a name to 
 | `adaptive_quality` | off | Lower the drawing quality while frames are running slow | #51 |
 | `high_stakes` | on | Tables with higher limits that unlock as the bankroll grows | #27 |
 | `wide_layout` | on | A shorter table with bigger controls for phones held sideways and other wide screens | #91 |
+| `rule_options` | on | Choose the number of decks, whether the dealer hits soft 17 and whether you may surrender | #93 |
 | `how_to_play` | on | A ? button next to the settings that explains the game and its keys | #92 |
 | `portraits_v2` | on | New, more mature portraits whose heads always lean out of their frames | #40 |
 
@@ -96,12 +97,12 @@ On the web, add `?flags=high_stakes` to the address. Put a `-` before a name to 
 
 These are the betting rules. Simple play uses the same shoe and dealer, with hit and stand only.
 
-- Six decks, shuffled between rounds once three quarters have been dealt.
+- Six decks (1, 2, 4 or 8 in **Settings > Rules**), shuffled between rounds once three quarters have been dealt.
 - Blackjack pays 3:2. Insurance pays 2:1.
-- The dealer stands on all 17s, takes a face-down card and checks for blackjack before you act.
+- The dealer stands on all 17s (or hits soft 17, in Settings > Rules), takes a face-down card and checks for blackjack before you act.
 - Double on any two cards, including after a split.
 - Split equal ranks, up to four hands. Split aces get one card each, and 21 after a split is not a blackjack.
-- Surrender half your bet as your first decision.
+- Surrender half your bet as your first decision (it can be turned off in Rules).
 - Bets run from $5 to $500. You start with $1,000, saved between sessions, and get a fresh $1,000 if you run out. Leaving mid-hand forfeits the bet.
 
 The coach outlines the move [basic strategy](https://en.wikipedia.org/wiki/Blackjack#Basic_strategy) recommends for these rules and notes when you do something else.

@@ -3,6 +3,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
+from .cards import Shoe
 from .flags import Flags
 from .round import Result, Round
 from .rules import RULES, STAKES, STAKES_BY_NAME
@@ -20,6 +21,9 @@ CHOICES = {
     "lights": (True, False),
     "motion": ("full", "reduced"),
     "stakes": tuple(stakes.name for stakes in STAKES),
+    "decks": (1, 2, 4, 6, 8),
+    "soft17": ("stand", "hit"),
+    "surrender": (True, False),
 }
 DEFAULTS = {
     "coach": False,
@@ -30,6 +34,9 @@ DEFAULTS = {
     "lights": True,
     "motion": "full",
     "stakes": "Low",
+    "decks": 6,
+    "soft17": "stand",
+    "surrender": True,
 }
 
 
@@ -43,6 +50,9 @@ class Table:
     lights: bool
     motion: str
     stakes: str
+    decks: int
+    soft17: str
+    surrender: bool
     round: Round | None
 
     def __init__(self, shoe, store, rules=RULES, tables=False, flags=None):
@@ -73,6 +83,7 @@ class Table:
         self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
         self.stats = Stats.from_dict(saved.get("stats"))
         self._counted: Round | None = None  # The last round added to the record.
+        self.set_rules()
         self._seat_at_stakes(self.stakes)
         self._fit_bet()
 
@@ -82,6 +93,19 @@ class Table:
         if type(value) is int and value >= 0 and value % 250 == 0:
             return value
         return default
+
+    def set_rules(self):
+        """The rule options (rule_options) into the rules the table plays by, and a shoe of the
+        decks chosen. Without the feature, the standard rules."""
+        on = self.flags["rule_options"]
+        self.base_rules = replace(
+            self.base_rules,
+            decks=self.decks if on else RULES.decks,
+            hit_soft_17=on and self.soft17 == "hit",
+            surrender=self.surrender if on else RULES.surrender,
+        )
+        if self.shoe.size != 52 * self.base_rules.decks:
+            self.shoe = Shoe(self.shoe.rng, self.base_rules.decks, self.base_rules.penetration)
 
     def unlocked(self, name):
         """Whether the table is open: the lowest always, the others once the bankroll has been
@@ -115,7 +139,8 @@ class Table:
             self.save()
 
     def refresh_stakes(self):
-        """The tables were switched on or off: sit at one that is open now."""
+        """The tables or the rule options were switched on or off: sit at a table that is open."""
+        self.set_rules()
         self._seat_at_stakes(self.stakes)
         self._fit_bet()
 
@@ -191,6 +216,15 @@ class Table:
             return
         if name == "stakes":
             return self.set_stakes(value)
+        if name in ("decks", "soft17", "surrender"):
+            if not (self.between_hands and self.flags["rule_options"]):
+                return  # Not in the middle of a hand, and only with the feature.
+            setattr(self, name, value)
+            self.set_rules()
+            self._seat_at_stakes(self.stakes)
+            self.round = None
+            self.save()
+            return
         setattr(self, name, value)
         if name == "bots" and self.between_hands:
             self.round = None

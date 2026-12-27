@@ -4,6 +4,7 @@ import platform
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,11 +14,13 @@ import pytest
 from blackjack import avatars, storage, themes, view
 from blackjack import game as game_module
 from blackjack import layout as layout_module
+from blackjack import rules as rules_module
 from blackjack import scene as scene_module
 from blackjack.cards import Card
 from blackjack.flags import Flags
 from blackjack.game import Game
 from blackjack.hand import Hand
+from blackjack.rules import RULES
 from blackjack.storage import MemoryStore
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1191,3 +1194,64 @@ def test_the_help_button_follows_its_feature():
     assert "help" not in {b.name for b in off.buttons()}
     key(off, pygame.K_F1)
     assert not off.menu
+
+
+def test_the_table_rules_change_between_hands_and_are_saved():
+    store = MemoryStore()
+    game = features_game(store)
+    assert game.table.rules.decks == 6 and not game.table.rules.hit_soft_17
+    click(game, "settings")
+    click(game, "rules")
+    assert game.menu == "rules"
+    click(game, "set_decks_1")  # Two decks.
+    click(game, "set_soft17_1")
+    click(game, "set_surrender_1")
+    rules = game.table.rules
+    assert (rules.decks, rules.hit_soft_17, rules.surrender) == (2, True, False)
+    assert game.table.shoe.size == 104 and len(game.table.shoe.cards) == 104
+    again = features_game(store)
+    assert (again.table.rules.decks, again.table.rules.hit_soft_17) == (2, True)
+    assert again.table.shoe.size == 104
+
+
+def test_the_table_rules_wait_for_the_end_of_the_hand():
+    game = features_game(stacked=["10", "9", "5", "8"])
+    game.press("deal")
+    game.press("settings")
+    game.press("rules")
+    assert not any(b.enabled for b in game.buttons() if b.name.startswith("set_"))
+    game.table.configure("decks", 2)
+    assert game.table.rules.decks == 6
+
+
+def test_the_rule_options_are_off_with_their_feature():
+    store = MemoryStore()
+    store.save({"decks": 2, "soft17": "hit", "surrender": False})
+    game = features_game(store, flags="-rule_options")
+    rules = game.table.rules
+    assert (rules.decks, rules.hit_soft_17, rules.surrender) == (6, False, True)
+    assert "rules" not in {b.name for b in view._menu_buttons(game.table, False)}
+    game.press("settings")
+    game.press("rules")
+    assert game.menu is True  # Nothing opens.
+
+
+def test_switching_the_rule_options_on_and_off_follows_at_once():
+    store = MemoryStore()
+    store.save({"decks": 2, "soft17": "hit"})
+    game = features_game(store)
+    assert game.table.rules.decks == 2
+    game.set_flag("rule_options", False)
+    assert game.table.rules.decks == 6 and game.table.shoe.size == 312
+    game.set_flag("rule_options", True)
+    assert game.table.rules.decks == 2 and game.table.rules.hit_soft_17
+
+
+def test_the_felt_says_what_the_dealer_does_on_soft_17():
+    from blackjack import scene
+
+    plain = scene.printed_rules("betting", "neon", 1.0, False)
+    soft = scene.printed_rules("betting", "neon", 1.0, True)
+    assert plain is not soft and plain.get_size() == soft.get_size()
+    assert rules_module.dealer_line(replace(RULES, hit_soft_17=True)) == "Dealer hits soft 17"
+    assert rules_module.dealer_line(RULES) == "Dealer stands on all 17s"

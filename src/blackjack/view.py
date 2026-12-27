@@ -205,9 +205,45 @@ def _menu_buttons(table, confirming):
         Button("reset", pygame.Rect(right - 224, top, 224, 34), words, colour, table.between_hands)
     )
     _, right, top = menu_cell(table, len(rows) + 1)
-    found.append(Button("stats", pygame.Rect(right - 304, top, 90, 34), "Stats", SLATE, key="T"))
-    found.append(Button("features", pygame.Rect(right - 208, top, 96, 34), "Features", SLATE))
-    found.append(Button("fullscreen", pygame.Rect(right - 106, top, 106, 34), "Full screen", SLATE))
+    more = [("stats", "Stats", 62), ("features", "Features", 86)]
+    if table.flags["rule_options"]:
+        more.append(("rules", "Rules", 62))
+    more.append(("fullscreen", "Fullscreen", 104))
+    left = right - sum(width + 6 for *_, width in more) + 6
+    for name, label, width in more:
+        found.append(Button(name, pygame.Rect(left, top, width, 34), label, SLATE))
+        left += width + 6
+    return [*found, _done_button()]
+
+
+RULE_ROWS = (
+    ("decks", "Decks", ("1", "2", "4", "6", "8")),
+    ("soft17", "Dealer on soft 17", ("Stands", "Hits")),
+    ("surrender", "Surrender", ("Allowed", "No")),
+)
+
+
+def _rule_buttons(table):
+    """Segments for each rule. They change between hands, because a new shoe is shuffled."""
+    found = []
+    for row, (setting, _, labels) in enumerate(RULE_ROWS):
+        width = 64 if setting == "decks" else 100
+        for index, label in enumerate(labels):
+            chosen = getattr(table, setting) == CHOICES[setting][index]
+            rect = pygame.Rect(
+                MENU.right - 34 - width * (len(labels) - index), MENU.y + 104 + 62 * row, width, 36
+            )
+            found.append(
+                Button(
+                    f"set_{setting}_{index}",
+                    rect,
+                    label,
+                    DEAL_BLUE,
+                    not chosen and table.between_hands,
+                    "segment",
+                    selected=chosen,
+                )
+            )
     return [*found, _done_button()]
 
 
@@ -270,6 +306,8 @@ def buttons(table, removing=False, menu=False, confirming=False):
         return _feature_buttons(table)
     if menu == "help":
         return [_done_button()]
+    if menu == "rules":
+        return _rule_buttons(table)
     if menu:
         return _menu_buttons(table, confirming)
     return _play_buttons(table, removing) + _top_bar(table)
@@ -415,7 +453,8 @@ HELP = (
     (
         "THE TABLE",
         "Click chips to add them to your bet, Shift-click to take one off, then press Deal. "
-        "The dealer stands on all 17s. Simple mode has no betting, only hit and stand.",
+        "Simple mode has no betting, only hit and stand. The dealer draws to 17; the table rules "
+        "(Settings > Rules) say whether the dealer hits soft 17.",
     ),
     (
         "YOUR MOVES",
@@ -628,7 +667,9 @@ class View:
         if news is None and COMPACT and table.round:
             pass  # No room for it between the hands.
         elif news is None or (news.y or RESULT_Y) >= PLAYER_Y:
-            lettering = scene.printed_rules(table.mode, table.theme, canvas.scale)
+            lettering = scene.printed_rules(
+                table.mode, table.theme, canvas.scale, table.rules.hit_soft_17
+            )
             canvas.blit(lettering, scene.LETTERING.topleft)
         if self.lit:
             self.lights.felt(canvas, table.theme)
@@ -686,6 +727,8 @@ class View:
             self.features(table, hovered, dt, held)
         elif menu == "help":
             self.how_to_play(hovered, dt, held)
+        elif menu == "rules":
+            self.rules_screen(table, hovered, dt, held)
         elif menu:
             self.menu(table, hovered, confirming, dt, held)
             self.warm(dt)
@@ -731,6 +774,40 @@ class View:
             options = [b.rect for b in choices if b.name.startswith(f"set_{setting}_")]
             track = options[0].unionall(options[1:]).inflate(6, 6)
             canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
+        for button in choices:
+            on = button.name == hovered
+            self.button(button, self._ease("menu " + button.name, on, dt), held and on)
+
+    def rules_screen(self, table, hovered, dt, held):
+        canvas = self.canvas
+        dim = pygame.Surface(canvas.area.size, pygame.SRCALPHA)
+        dim.fill((4, 6, 10, 170))
+        canvas.blit(dim, (0, 0))
+        canvas.shadow(MENU.move(0, 10), 24, 170, 22)
+        canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
+        canvas.text("TABLE RULES", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
+        words = (
+            "Between hands. A new shoe is shuffled when the decks change."
+            if table.between_hands
+            else "Finish the hand to change the rules."
+        )
+        canvas.text(words, 12, ui.MUTED, midtop=(MENU.centerx, MENU.y + 54))
+        choices = _rule_buttons(table)
+        for row, (_, label, _) in enumerate(RULE_ROWS):
+            canvas.text(
+                label, 15, (206, 214, 228), midleft=(MENU.x + 34, MENU.y + 104 + 62 * row + 18)
+            )
+        for setting, _, _ in RULE_ROWS:
+            options = [b.rect for b in choices if b.name.startswith(f"set_{setting}_")]
+            track = options[0].unionall(options[1:]).inflate(6, 6)
+            canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
+        notes = (
+            "The coach follows these rules. Its advice is worked out for 4 to 8 decks, so with 1 "
+            "or 2 decks a few plays can differ. Blackjack pays 3 to 2 and insurance 2 to 1 "
+            "whatever you choose."
+        )
+        for line, text in enumerate(wrap(notes, 80 if COMPACT else 64)):
+            canvas.text(text, 12, ui.MUTED, topleft=(MENU.x + 34, MENU.y + 312 + 17 * line))
         for button in choices:
             on = button.name == hovered
             self.button(button, self._ease("menu " + button.name, on, dt), held and on)

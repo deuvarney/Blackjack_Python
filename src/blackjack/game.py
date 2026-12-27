@@ -208,7 +208,7 @@ class Game:
         confirmed, self.confirm_reset = self.confirm_reset, False
         if name in ("settings", "close"):
             self.menu = name == "settings"
-        elif name in ("stats", "features", "help"):
+        elif name in ("stats", "features", "help", "rules"):
             self.menu = name
             if name == "help":
                 table.saw_help()
