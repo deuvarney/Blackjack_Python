@@ -44,6 +44,7 @@ python_version = "3.12"
 mypy_path = "src"
 files = [
     "src/blackjack/rules.py",
+    "src/blackjack/stats.py",
     "src/blackjack/cards.py",
     "src/blackjack/hand.py",
     "src/blackjack/round.py",
