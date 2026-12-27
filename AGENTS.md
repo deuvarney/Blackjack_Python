@@ -29,7 +29,8 @@ src/blackjack/
   bots.py            how computer players play
   themes.py          the colours of each theme
   storage.py         save file or browser storage
-  devmode.py         --seed and --cards
+  devmode.py         --seed, --cards and --flags
+  flags.py           feature flags and their defaults
   animation.py       card movement over time
   view.py            layout and controls
   canvas.py          table coordinates to screen pixels
@@ -47,11 +48,13 @@ docs/ROADMAP.md
 
 ## Things to know
 
-- `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `stats.py`, `strategy.py`, `bots.py`, `animation.py`, `themes.py` and `devmode.py` must not import pygame.
+- `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `stats.py`, `strategy.py`, `bots.py`, `animation.py`, `themes.py`, `flags.py` and `devmode.py` must not import pygame.
 - `Round.actions()` is the only source of what is allowed. `act()` ignores anything else, and the interface shows exactly those actions.
 - The layout is measured on a 1024x768 table; `canvas.py` scales it to the screen. Draw through the `Canvas`, never straight on the screen, and make images at `canvas.px()` of their size so they stay sharp. Mouse positions go through `Game.table_point`.
 - Cache anything that takes long to draw, keyed by scale, and bound the cache: resizing makes new scales. The browser is slower than the desktop, so it stops at `WEB_MAX_SCALE`.
 - Simple mode is a `Round` with `simple=True`: no bet, hit and stand only.
+- A new feature starts as a line in `FLAGS` (`flags.py`) and an `if flags["name"]` where it plugs in, and the README's table lists it (a test checks). Make it the default when it is done; delete the flag and the old way once it has been the default a while. Flags are never saved.
+- `quality.py` (flag `adaptive_quality`) lowers the light show and the face rate when frames come late, and never raises quality it has had to take back. Anything new that is costly to draw should ask `View.lit` or `View.face_rate`, not the setting.
 - Settings live on `Table`: their allowed values in `CHOICES`, a new player's in `DEFAULTS`. Tests set the default number of computer players to 0 so stacked cards land where expected.
 - With computer players the deal goes round the seats from the right of the screen, so stacked cards are not in the plain order above. `--cards` in developer mode turns them off.
 - A reshuffle is only drawn: `Table.deal()` shuffles at once and notes `shuffled_from`; the `Animator` holds the first card back while `shuffling()`, and the view counts the piles from that number.
@@ -64,6 +67,7 @@ docs/ROADMAP.md
 - Offline play is `web/sw.js` (a template: `build_web.py` fills in `VERSION` and `SHELL_FILES`), `web/manifest.webmanifest` and the script in `page.tmpl`. The version hashes the sources, not pygbag's archive, which differs on every build. A file the page needs offline must be in `SHELL_FILES`; pygbag's runtime from `pygame-web.github.io` is kept as it loads, so change `RUNTIME_HOST` if pygbag moves its CDN. A new worker waits until the player accepts it, so a reload never ends a hand. Browser tests: offline start and the update path.
 - `web/page.tmpl` is pygbag's default page with our loading screen. Compare it with the new default when upgrading pygbag. `src/main.py` hides `#splash` once the first frame is drawn.
 - `mypy` is configured in `pyproject.toml` for the pygame-free modules only. Add a module to its `files` list when it joins them.
+- `pygame-ce` is pinned to the version pygbag's CDN gives the browser (Dependabot ignores it). A browser test fails when they differ; then bump the pin to the new one.
 - The browser runs Python 3.12: no newer syntax. Audio must be OGG.
 - A Python error in the browser leaves the last frame on screen. `src/main.py` sends the traceback to the console, which the smoke test reads.
 - The smoke test finds the Deal button through `view.buttons()` and recognises the table by the violet felt of the default theme.
@@ -73,6 +77,7 @@ docs/ROADMAP.md
 - Don't edit the portraits by hand: change `tools/render_avatars.py` and run it. It renders only the still layers: eyes, brows and mouth are drawn each frame by `avatars.py`, which holds the face colours (`FACES`) and expressions.
 - Keep faces moving through the springs in `Mood`; setting a pose value directly makes it jump.
 - A player's head is drawn over the frame, so it can come out of it (`pop`). At rest it must stay inside the circle; a test checks.
+- Stakes (`STAKES` in `rules.py`, flag `high_stakes`) swap `Table.rules` for the table's limits and chips, so read limits and chips from `table.rules`, never `RULES`. A table opens at the bankroll's saved peak (`best`), and `Table._seat_at_stakes` is the one place that picks the table. Chip keys 1-3 are the table's three chips. Chip buttons use `chip_label` (`$2.5K`) to fit.
 - Changing a table rule means checking `FELT` in `rules.py`, the chart in `strategy.py` and the README.
 
 ## Conventions

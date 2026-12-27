@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Pinned to what the browser runs: see pyproject.toml.
+      - dependency-name: pygame-ce
     groups:
       minor-and-patch:
         update-types: [minor, patch]

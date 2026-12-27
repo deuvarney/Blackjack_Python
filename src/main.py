@@ -1,24 +1,30 @@
 """Entry point, for the desktop and for pygbag in the browser."""
 
 import asyncio
+import os
 import random
 import sys
 import traceback
 
-import pygame  # noqa: F401  (pygbag reads this to decide what to load)
+import pygame  # (pygbag reads this to decide what to load)
 
 from blackjack import devmode
+from blackjack.flags import Flags
 from blackjack.game import Game
 from blackjack.storage import MemoryStore
 
 
 def create_game(options):
+    text = ",".join(part for part in (os.environ.get("BLACKJACK_FLAGS"), options.flags) if part)
+    flags = Flags.parse(text)  # The address or command line comes last, so it wins.
+    if flags.unknown:
+        print(f"unknown feature flags: {', '.join(flags.unknown)}", file=sys.stderr)
     if not options.on:
-        return Game()
+        return Game(flags=flags)
     store = MemoryStore()
     if options.cards:
         store.save({"bots": 0})  # So the cards go where the deal order says.
-    return Game(store, random.Random(options.seed), options.cards, dev=True)
+    return Game(store, random.Random(options.seed), options.cards, dev=True, flags=flags)
 
 
 async def main():
@@ -28,6 +34,7 @@ async def main():
     import platform
 
     platform.window.console.log("game: started")
+    platform.window.console.log(f"game: pygame-ce {pygame.version.ver}")
     # The page's loading screen stays up until there is a table to show.
     splash = platform.window.document.getElementById("splash")
     try:

@@ -276,3 +276,30 @@ def test_resetting_the_bankroll_adds_a_point_to_the_chart():
     game.reset_bankroll()
     assert len(game.stats.history) == before + 1
     assert game.stats.history[-1] == 100_000
+
+
+def test_simple_mode_keeps_its_record_between_sessions(tmp_path):
+    store = FileStore(tmp_path / "save.json")
+    game = table(store, stacked=["10", "10", "K", "7"])  # 20 against 17.
+    game.set_mode("simple")
+    game.deal()
+    game.act(Action.STAND)
+    again = table(store)
+    assert again.mode == "simple" and again.score == {"win": 1, "loss": 0, "push": 0}
+    assert again.record.hands == 1 and again.stats.hands == 0  # Not mixed with betting.
+
+
+def test_clearing_a_record_leaves_the_bankroll_and_the_other_mode_alone():
+    game = table(stacked=["10", "9", "9", "8", "10", "10", "K", "7"])
+    game.deal()
+    game.act(Action.STAND)
+    game.set_mode("simple")
+    game.deal()
+    game.act(Action.STAND)
+    balance = game.balance
+    game.clear_record()  # Simple mode's.
+    assert (game.simple_stats.hands, game.stats.hands) == (0, 1)
+    game.set_mode("betting")
+    game.clear_record()
+    assert (game.stats.hands, game.balance) == (0, balance)
+    assert game.stats.history == []

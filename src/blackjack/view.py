@@ -8,7 +8,7 @@ import pygame
 from . import avatars, cardart, lights, scene, ui
 from .hand import Hand
 from .round import Phase, Result, explain
-from .rules import SEATING, money
+from .rules import SEATING, STAKES, STAKES_BY_NAME, chip_label, money
 from .table import CHOICES
 from .themes import THEMES
 
@@ -45,10 +45,21 @@ MENU_ROWS = (
     ("speed", "Card speed", ("Slow", "Normal", "Fast")),
     ("theme", "Theme", tuple(theme.label for theme in THEMES.values())),
     ("lights", "Light show", ("On", "Off")),
+    ("motion", "Motion", ("Full", "Reduced")),
     ("sound", "Sound", ("On", "Off")),
     ("coach", "Coach", ("Off", "On")),
 )
-MENU_TOP, MENU_GAP = 196, 52
+MENU_TOP, MENU_GAP = 190, 46
+STAKES_ROW = ("stakes", "Stakes", tuple(stakes.name for stakes in STAKES))
+
+
+def menu_rows(table):
+    """The settings with a row of choices each. The tables are there only when they are on."""
+    return (*MENU_ROWS[:1], STAKES_ROW, *MENU_ROWS[1:]) if table.tables else MENU_ROWS
+
+
+def menu_gap(table):
+    return 42 if table.tables else MENU_GAP  # One more row to fit.
 
 
 class Button(NamedTuple):
@@ -97,34 +108,48 @@ def _top_bar(table):
 
 
 def _menu_buttons(table, confirming):
-    found = []
-    for row, (setting, _, labels) in enumerate(MENU_ROWS):
-        width = 56 if setting == "bots" else 96
+    found, gap = [], menu_gap(table)
+    for row, (setting, _, labels) in enumerate(menu_rows(table)):
+        width = 56 if setting == "bots" else 74 if setting == "stakes" else 96
         left = MENU.right - 34 - width * len(labels)
         for index, label in enumerate(labels):
             chosen = getattr(table, setting) == CHOICES[setting][index]
-            rect = pygame.Rect(left + width * index, MENU_TOP + MENU_GAP * row, width, 36)
+            open_ = setting != "stakes" or (
+                table.unlocked(label) and table.between_hands and not table.simple
+            )
+            rect = pygame.Rect(left + width * index, MENU_TOP + gap * row, width, 36)
             found.append(
                 Button(
                     f"set_{setting}_{index}",
                     rect,
                     label,
                     DEAL_BLUE,
-                    not chosen,
+                    not chosen and open_,
                     "segment",
                     selected=chosen,
                 )
             )
-    y = MENU_TOP + MENU_GAP * len(MENU_ROWS)
+    y = MENU_TOP + gap * len(menu_rows(table))
     words = (
         "Press again to reset" if confirming else f"Reset to {money(table.rules.start_bankroll)}"
     )
     colour = (188, 52, 66) if confirming else SLATE
     reset = pygame.Rect(MENU.right - 34 - 224, y, 224, 34)
     found.append(Button("reset", reset, words, colour, table.between_hands))
-    record = pygame.Rect(MENU.right - 34 - 224, y + MENU_GAP, 224, 34)
+    record = pygame.Rect(MENU.right - 34 - 224, y + gap, 224, 34)
     found.append(Button("stats", record, "View", SLATE, key="T"))
     return [*found, _done_button()]
+
+
+def _stats_buttons(table, confirming=False):
+    """Done, and under a record to clear, a button that asks twice."""
+    found = [_done_button()]
+    if table.record.hands:
+        words = "Press again" if confirming else "Clear record"
+        colour = (188, 52, 66) if confirming else SLATE
+        clear = pygame.Rect(MENU.x + 24, MENU.bottom - 24 - 34, 172, 34)
+        found.append(Button("clear_record", clear, words, colour))
+    return found
 
 
 def _done_button():
@@ -137,7 +162,7 @@ def buttons(table, removing=False, menu=False, confirming=False):
     """The buttons on screen. Only the enabled ones can be pressed. removing is the
     Shift key: the chips take their amount off the bet."""
     if menu == "stats":
-        return [_done_button()]
+        return _stats_buttons(table, confirming)
     if menu:
         return _menu_buttons(table, confirming)
     return _play_buttons(table, removing) + _top_bar(table)
@@ -154,7 +179,7 @@ def _play_buttons(table, removing=False):
             Button(
                 f"chip{chip // 100}",
                 pygame.Rect(244 + 78 * n, BAR_Y - 6, 64, 64),
-                f"-{money(chip)}" if removing else money(chip),
+                f"-{chip_label(chip)}" if removing else chip_label(chip),
                 ui.CHIP_COLOURS[chip],
                 table.bet >= chip if removing else table.bet + chip <= limit,
                 "chip",
@@ -325,10 +350,19 @@ def banner(table):
     return Banner(headline, colour, "  ·  ".join(details))
 
 
-def statistic_tiles(stats):
-    """(label, value, colour) for each figure on the statistics screen."""
+def statistic_tiles(stats, simple=False):
+    """(label, value, colour) for each figure on the statistics screen. Simple play has no money."""
     rate = stats.win_rate
     sign = "+" if stats.net > 0 else ""
+    if simple:
+        return [
+            ("HANDS", str(stats.hands), ui.WHITE),
+            ("WON", str(stats.wins), ui.GOOD),
+            ("LOST", str(stats.losses), ui.BAD),
+            ("PUSHED", str(stats.pushes), ui.WHITE),
+            ("WIN RATE", f"{rate:.0%}", ui.WHITE),
+            ("BLACKJACKS", str(stats.blackjacks), ui.GOLD),
+        ]
     return [
         ("HANDS", str(stats.hands), ui.WHITE),
         ("WON", str(stats.wins), ui.GOOD),
@@ -377,6 +411,9 @@ class View:
     def __init__(self, canvas):
         self.canvas = canvas
         self.time = 0.0
+        self.calm = False  # Reduced motion: no pulsing, drifting or fidgeting.
+        self.lit = True  # Whether the lights are on: the setting, and the quality being kept up.
+        self.face_rate = FACE_RATE
         self.face_time = {}  # Each face's own clock: it ticks at FACE_RATE, not every frame.
         self.face_due = {}
         self.warmed, self.warm_wait, self.warmed_scale = set(), 0.0, None  # Rooms already drawn.
@@ -410,9 +447,13 @@ class View:
         menu=False,
         removing=False,
         confirming=False,
+        quality=None,
     ):
         """advice is the button the coach suggests, note its last correction."""
         self.time += dt
+        self.calm = table.calm
+        self.lit = table.light_show and (quality is None or quality.lights)
+        self.face_rate = quality.face_rate if quality else FACE_RATE
         busy = animator.busy
         shuffling = animator.shuffling()
         news = (
@@ -426,12 +467,12 @@ class View:
         canvas = self.canvas
         canvas.blit(scene.backdrop(SIZE, table.theme, canvas.scale), (0, 0))
         self.dealer(table, animator)
-        self.lights.rail(canvas, table.theme, table.lights)
+        self.lights.rail(canvas, table.theme, self.lit)
         # The printed rules make way for an announcement in the same place.
         if news is None or news.y >= PLAYER_Y:
             lettering = scene.printed_rules(table.mode, table.theme, canvas.scale)
             canvas.blit(lettering, scene.LETTERING.topleft)
-        if table.lights:
+        if self.lit:
             self.lights.felt(canvas, table.theme)
         back = cardart.back(canvas.scale)
         on_table = len(table.round.dealt) if table.round else 0
@@ -453,14 +494,14 @@ class View:
             self.cards(table.round, animator, None if menu else mouse, dt)
             self.badges(table, animator)
         self.computer_players(table, animator)
-        if table.lights:
+        if self.lit:
             self.lights.air(canvas, table.theme)
         self.cheer(table, busy)
-        if table.lights:
+        if self.lit:
             self.lights.shower(canvas)
         if news:
             self.announce(news)
-        self.top_bar(table.theme, note, dev)
+        self.top_bar(table.theme, note, dev, table)
         self.money(table, busy)
         # While the dealer plays out, show the finished hand's buttons, all greyed.
         waiting = busy and table.round is not None and table.round.over
@@ -480,7 +521,7 @@ class View:
                 words = "Release Shift to add" if removing else "Shift-click to remove"
                 self.badge((button.rect.centerx, button.rect.y - 34), [[(words, 11, ui.WHITE)]])
         if menu == "stats":
-            self.statistics(table, hovered, dt, held)
+            self.statistics(table, hovered, dt, held, confirming)
         elif menu:
             self.menu(table, hovered, confirming, dt, held)
             self.warm(dt)
@@ -492,7 +533,7 @@ class View:
         if busy or round_ is None or not round_.over or round_ is self.cheered:
             return
         self.cheered = round_
-        if not table.lights:
+        if not self.lit:
             return
         if round_.outcome == "win":
             blackjack = any(hand.result is Result.BLACKJACK for hand in round_.hands)
@@ -510,11 +551,18 @@ class View:
         canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
         canvas.text("SETTINGS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
         choices = _menu_buttons(table, confirming)
-        labels = [label for _, label, _ in MENU_ROWS] + ["Bankroll", "Statistics"]
+        rows, gap = menu_rows(table), menu_gap(table)
+        labels = [label for _, label, _ in rows] + ["Bankroll", "Statistics"]
         for row, label in enumerate(labels):
-            y = MENU_TOP + MENU_GAP * row + 18
+            y = MENU_TOP + gap * row + 18
             canvas.text(label, 15, (206, 214, 228), midleft=(MENU.x + 34, y))
-        for setting, _, _ in MENU_ROWS:
+        if table.tables:  # Say what opens the next table.
+            row = [name for name, _, _ in rows].index("stakes")
+            ahead = next((n for n in STAKES if not table.unlocked(n.name)), None)
+            if ahead:
+                words = f"{ahead.name} opens at {money(ahead.unlock)}"
+                canvas.text(words, 11, ui.MUTED, midleft=(MENU.x + 34, MENU_TOP + gap * row + 34))
+        for setting, _, _ in rows:
             options = [b.rect for b in choices if b.name.startswith(f"set_{setting}_")]
             track = options[0].unionall(options[1:]).inflate(6, 6)
             canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
@@ -522,47 +570,41 @@ class View:
             on = button.name == hovered
             self.button(button, self._ease("menu " + button.name, on, dt), held and on)
 
-    def statistics(self, table, hovered, dt, held):
-        """The player's record in betting mode: counts, and the bankroll hand by hand."""
-        canvas, stats, accent = self.canvas, table.stats, THEMES[table.theme].accent
+    def statistics(self, table, hovered, dt, held, confirming=False):
+        """The player's record in the mode being played: counts, and in betting the bankroll
+        hand by hand."""
+        canvas, stats, accent = self.canvas, table.record, THEMES[table.theme].accent
         dim = pygame.Surface(canvas.area.size, pygame.SRCALPHA)
         dim.fill((4, 6, 10, 170))
         canvas.blit(dim, (0, 0))
         canvas.shadow(MENU.move(0, 10), 24, 170, 22)
         canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
         canvas.text("STATISTICS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
-        canvas.text(
-            "Betting mode, saved with your bankroll",
-            12,
-            ui.MUTED,
-            midtop=(MENU.centerx, MENU.y + 54),
-        )
+        where = "Simple mode" if table.simple else "Betting mode, saved with your bankroll"
+        canvas.text(where, 12, ui.MUTED, midtop=(MENU.centerx, MENU.y + 54))
         if not stats.hands:
             canvas.text(
                 "No hands yet", 20, ui.WHITE, "Bold", center=(MENU.centerx, MENU.centery - 24)
             )
             canvas.text(
-                "Play a hand in betting mode and your record builds here.",
+                f"Play a hand in {'simple' if table.simple else 'betting'} mode and your record builds here.",
                 14,
                 ui.MUTED,
                 center=(MENU.centerx, MENU.centery + 10),
             )
         else:
-            for number, (label, value, colour) in enumerate(statistic_tiles(stats)):
+            for number, (label, value, colour) in enumerate(statistic_tiles(stats, table.simple)):
                 column, row = number % 4, number // 4
                 tile = pygame.Rect(MENU.x + 34 + column * 142, MENU.y + 90 + row * 78, 126, 62)
                 canvas.panel(tile, 14, (30, 37, 50), (19, 24, 34), (58, 70, 90))
                 canvas.text(label, 10, ui.MUTED, midtop=(tile.centerx, tile.y + 8))
                 canvas.text(value, 20, colour, "Bold", midtop=(tile.centerx, tile.y + 26))
-            self.chart(
-                stats,
-                table.rules.start_bankroll,
-                accent,
-                pygame.Rect(MENU.x + 34, MENU.y + 276, 552, 170),
-            )
-        done = _done_button()
-        on = done.name == hovered
-        self.button(done, self._ease("menu " + done.name, on, dt), held and on)
+            if not table.simple:
+                area = pygame.Rect(MENU.x + 34, MENU.y + 276, 552, 170)
+                self.chart(stats, table.rules.start_bankroll, accent, area)
+        for button in _stats_buttons(table, confirming):
+            on = button.name == hovered
+            self.button(button, self._ease("menu " + button.name, on, dt), held and on)
 
     def chart(self, stats, start, accent, area):
         """The bankroll after each hand as a line, with its low, high and latest values named."""
@@ -616,10 +658,10 @@ class View:
         rest."""
         if who not in self.face_due:
             self.face_time[who] = self.time
-            self.face_due[who] = self.time + (len(self.face_due) % 2) / (2 * FACE_RATE)
+            self.face_due[who] = self.time + (len(self.face_due) % 2) / (2 * self.face_rate)
         if self.time >= self.face_due[who]:
             self.face_time[who] = self.time
-            self.face_due[who] = max(self.face_due[who] + 1 / FACE_RATE, self.time)
+            self.face_due[who] = max(self.face_due[who] + 1 / self.face_rate, self.time)
         return self.face_time[who]
 
     def dealer(self, table, animator):
@@ -633,7 +675,7 @@ class View:
                 expression = "surprised" if round_.dealer.bust else "neutral"
             elif round_.outcome == "push":
                 expression = "neutral"
-        pose = self.dealer_mood.update(self.face_clock("dealer"), expression, look)
+        pose = self.dealer_mood.update(self.face_clock("dealer"), expression, look, self.calm)
         # The table hides everything below the edge of the rail.
         self.canvas.clip((0, 0, SIZE[0], scene.RAIL.top + 3))
         avatars.draw_dealer(self.canvas, MIDDLE, scene.RAIL.top + 9, pose)
@@ -657,7 +699,7 @@ class View:
                     status = [(outcome, 12, ring), *total_spans(hand, 20, 10)[-1:]]
                     if status[-1][0] == "BLACKJACK":
                         status = [status[-1]]
-            pose = mood.update(self.face_clock(seat), expression)
+            pose = mood.update(self.face_clock(seat), expression, calm=self.calm)
             avatars.draw(self.canvas, persona, centre, pose, ring)
             lines = [[(persona.name, 13, ui.WHITE)]]
             if status:
@@ -842,16 +884,22 @@ class View:
 
     # The controls
 
-    def top_bar(self, theme, note, dev):
+    def top_bar(self, theme, note, dev, table=None):
         canvas = self.canvas
         accent = THEMES[theme].accent
-        pulse = 0.75 + 0.25 * math.sin(self.time * 1.6)
+        pulse = 1.0 if self.calm else 0.75 + 0.25 * math.sin(self.time * 1.6)
         halo = tuple(c // 8 * 8 for c in ui.mix(ui.BLACK, accent, 0.34 * pulse))
         lights.add(canvas, (124, 32), 260, 80, halo)
         logo = canvas.text("BLACKJACK", 24, ui.WHITE, "Bold", shadow=True, midleft=(52, 31))
         canvas.suit("S", (32, 30), 22, ui.mix(accent, ui.WHITE, 0.25))
         if dev:
             canvas.text("DEV: nothing is saved", 9, ui.BAD, topleft=(logo.x, 47))
+        elif table is not None and table.save_problem:
+            canvas.text("Can't save your progress here", 10, ui.AMBER, topleft=(logo.x, 47))
+        if table is not None and table.tables and table.stakes != STAKES[0].name:
+            limits = STAKES_BY_NAME[table.stakes]
+            words = f"{limits.name.upper()} TABLE  {money(limits.min_bet)}-{money(limits.max_bet)}"
+            canvas.text(words, 10, ui.GOLD, "Bold", topleft=(logo.x, 60))
         if note:
             canvas.text(note, 13, ui.AMBER, midleft=(24, 84))
         track = pygame.Rect(761, 11, 194, 40)
@@ -878,7 +926,7 @@ class View:
 
     def glow(self, rect):
         canvas = self.canvas
-        pulse = 0.5 + 0.5 * math.sin(self.time * 4)
+        pulse = 1.0 if self.calm else 0.5 + 0.5 * math.sin(self.time * 4)
         for spread, alpha in ((8, 40), (4, 90), (0, 255)):
             area = rect.inflate(spread, spread)
             ring = pygame.Surface(canvas.box(area).size, pygame.SRCALPHA)

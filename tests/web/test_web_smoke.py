@@ -66,6 +66,21 @@ def felt_share(page, path):
     return violet / len(points)
 
 
+def test_the_browser_runs_the_pygame_the_desktop_and_tests_use(site, tmp_path):
+    """The browser gets pygame-ce from pygbag's CDN. If it moves on, bugs could appear only
+    there, so the pin in pyproject.toml has to follow."""
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": SIZE[0], "height": SIZE[1]})
+        page.on("console", lambda message: console.append(message.text))
+        page.goto(site)
+        wait_for(page, console, "game: pygame-ce")
+        browser.close()
+    line = next(line for line in console if line.startswith("game: pygame-ce"))
+    assert line == f"game: pygame-ce {pygame.version.ver}"
+
+
 def test_declared_pictures_are_served(site):
     """The icon, home-screen icon and link preview the page names all load from the build."""
     page = urllib.request.urlopen(site).read().decode()
@@ -186,3 +201,23 @@ def test_a_new_version_is_offered_and_waits_to_be_accepted(site, tmp_path):
             browser.close()
     finally:
         worker.write_text(original)
+
+
+def test_a_hand_can_be_played_when_the_browser_refuses_to_save(site, tmp_path):
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": SIZE[0], "height": SIZE[1]})
+        page.on("console", lambda message: console.append(message.text))
+        page.add_init_script(  # What a full or switched-off store does.
+            "Storage.prototype.setItem = function () { throw new Error('QuotaExceededError'); }"
+        )
+        page.goto(site)
+        wait_for_table(page, tmp_path, console)
+        page.mouse.click(*DEAL, delay=200)
+        page.wait_for_timeout(1500)
+        page.keyboard.press("s")
+        page.wait_for_timeout(8000)
+        assert not [line for line in console if "Traceback" in line], "\n".join(console)
+        assert page.evaluate("localStorage.getItem('blackjack.v1')") is None
+        browser.close()
