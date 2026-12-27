@@ -109,3 +109,80 @@ def test_web_build_starts(site, tmp_path):
         errors = [line for line in console if "Traceback" in line]
         assert not errors, "\n".join(errors)
         browser.close()
+
+
+def wait_for_table(page, tmp_path, console):
+    deadline = time.monotonic() + 60
+    shot = tmp_path / "offline.png"
+    while page.locator("#splash").is_visible() or felt_share(page, shot) < 0.2:
+        assert time.monotonic() < deadline, "the game never appeared:\n" + "\n".join(console)
+        page.wait_for_timeout(250)
+
+
+def wait_for(page, console, text, seconds=90):
+    """Wait for a console line. Playwright only hands over events while it is being called."""
+    deadline = time.monotonic() + seconds
+    while not any(text in line for line in console):
+        assert time.monotonic() < deadline, f"never saw {text!r}:\n" + "\n".join(console)
+        page.wait_for_timeout(250)
+
+
+def test_the_game_starts_with_no_connection_after_one_visit(site, tmp_path):
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport={"width": SIZE[0], "height": SIZE[1]})
+        first = context.new_page()
+        first.on("console", lambda message: console.append(message.text))
+        first.goto(site)
+        wait_for(first, console, "offline: ready")
+        first.close()
+
+        context.set_offline(True)
+        page = context.new_page()
+        later = []
+        page.on("console", lambda message: later.append(message.text))
+        page.goto(site)
+        wait_for_table(page, tmp_path, later)
+        assert any("game: started" in line for line in later)
+        assert not [line for line in later if "Traceback" in line]
+        browser.close()
+
+
+def test_a_new_version_is_offered_and_waits_to_be_accepted(site, tmp_path):
+    worker = ROOT / "src" / "build" / "web" / "sw.js"
+    original = worker.read_text()
+    console = []
+    try:
+        with sync_api.sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context(viewport={"width": SIZE[0], "height": SIZE[1]})
+            page = context.new_page()
+            page.on("console", lambda message: console.append(message.text))
+            page.goto(site)
+            wait_for(page, console, "offline: ready")
+            assert not page.locator("#update").is_visible()
+
+            # The site is deployed again with a new version of the game.
+            worker.write_text(re.sub(r'VERSION = "\w+"', 'VERSION = "next"', original))
+            page.reload()  # The page looks for a new version when it opens.
+            page.locator("#update").wait_for(state="visible", timeout=60_000)
+            # Downloaded beside the version being played, which stays in use until accepted.
+            shells = [n for n in page.evaluate("caches.keys()") if n.startswith("blackjack-shell-")]
+            assert len(shells) == 2, shells
+
+            page.locator("#update .now").click()
+            deadline = time.monotonic() + 30
+            while True:
+                page.wait_for_timeout(250)
+                try:  # The page reloads once the new worker takes over.
+                    names = page.evaluate("caches.keys()")
+                except sync_api.Error:
+                    continue
+                shells = [n for n in names if n.startswith("blackjack-shell-")]
+                if shells == ["blackjack-shell-next"]:
+                    break
+                assert time.monotonic() < deadline, names
+            browser.close()
+    finally:
+        worker.write_text(original)
