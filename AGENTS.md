@@ -23,6 +23,7 @@ src/blackjack/
   cards.py hand.py   card, shoe, hand
   round.py           one round as a state machine
   table.py           bankroll, bet and shoe across rounds
+  stats.py           the player's record, saved with the bankroll
   strategy.py        basic strategy chart and advice
   bots.py            how computer players play
   themes.py          the colours of each theme
@@ -45,7 +46,7 @@ docs/ROADMAP.md
 
 ## Things to know
 
-- `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `strategy.py`, `bots.py`, `animation.py`, `themes.py` and `devmode.py` must not import pygame.
+- `rules.py`, `cards.py`, `hand.py`, `round.py`, `table.py`, `stats.py`, `strategy.py`, `bots.py`, `animation.py`, `themes.py` and `devmode.py` must not import pygame.
 - `Round.actions()` is the only source of what is allowed. `act()` ignores anything else, and the interface shows exactly those actions.
 - The layout is measured on a 1024x768 table; `canvas.py` scales it to the screen. Draw through the `Canvas`, never straight on the screen, and make images at `canvas.px()` of their size so they stay sharp. Mouse positions go through `Game.table_point`.
 - Cache anything that takes long to draw, keyed by scale, and bound the cache: resizing makes new scales. The browser is slower than the desktop, so it stops at `WEB_MAX_SCALE`.

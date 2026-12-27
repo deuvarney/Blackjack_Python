@@ -38,7 +38,7 @@ BOT_SCALE = 0.8
 FAN_STEP, FAN_ANGLE = 26, 9.0  # Between a computer player's cards: sideways and turned.
 HARD, SOFT = (255, 168, 66), (84, 208, 255)
 WINS = (Result.BLACKJACK, Result.WIN, Result.DEALER_BUST)
-MENU = pygame.Rect(202, 112, 620, 560)
+MENU = pygame.Rect(202, 100, 620, 584)
 MENU_ROWS = (
     ("bots", "Computer players", ("0", "1", "2", "3", "4")),
     ("speed", "Card speed", ("Slow", "Normal", "Fast")),
@@ -121,15 +121,22 @@ def _menu_buttons(table, confirming):
     colour = (188, 52, 66) if confirming else SLATE
     reset = pygame.Rect(MENU.right - 34 - 224, y, 224, 34)
     found.append(Button("reset", reset, words, colour, table.between_hands))
+    record = pygame.Rect(MENU.right - 34 - 224, y + MENU_GAP, 224, 34)
+    found.append(Button("stats", record, "View", SLATE, key="T"))
+    return [*found, _done_button()]
+
+
+def _done_button():
     done = pygame.Rect(0, 0, 200, 46)
     done.midbottom = (MENU.centerx, MENU.bottom - 24)
-    found.append(Button("close", done, "Done", DEAL_BLUE))
-    return found
+    return Button("close", done, "Done", DEAL_BLUE)
 
 
 def buttons(table, removing=False, menu=False, confirming=False):
     """The buttons on screen. Only the enabled ones can be pressed. removing is the
     Shift key: the chips take their amount off the bet."""
+    if menu == "stats":
+        return [_done_button()]
     if menu:
         return _menu_buttons(table, confirming)
     return _play_buttons(table, removing) + _top_bar(table)
@@ -317,6 +324,26 @@ def banner(table):
     return Banner(headline, colour, "  ·  ".join(details))
 
 
+def statistic_tiles(stats):
+    """(label, value, colour) for each figure on the statistics screen."""
+    rate = stats.win_rate
+    sign = "+" if stats.net > 0 else ""
+    return [
+        ("HANDS", str(stats.hands), ui.WHITE),
+        ("WON", str(stats.wins), ui.GOOD),
+        ("LOST", str(stats.losses), ui.BAD),
+        ("PUSHED", str(stats.pushes), ui.WHITE),
+        ("WIN RATE", f"{rate:.0%}", ui.WHITE),
+        ("BLACKJACKS", str(stats.blackjacks), ui.GOLD),
+        ("BIGGEST WIN", money(stats.biggest_win), ui.GOOD if stats.biggest_win else ui.WHITE),
+        (
+            "NET RESULT",
+            sign + money(stats.net),
+            ui.GOOD if stats.net > 0 else ui.BAD if stats.net < 0 else ui.WHITE,
+        ),
+    ]
+
+
 def shuffle_progress(done):
     """Eases in and out, 0 to 1."""
     return done * done * (3 - 2 * done)
@@ -448,7 +475,9 @@ class View:
             if on and button.kind == "chip":
                 words = "Release Shift to add" if removing else "Shift-click to remove"
                 self.badge((button.rect.centerx, button.rect.y - 34), [[(words, 11, ui.WHITE)]])
-        if menu:
+        if menu == "stats":
+            self.statistics(table, hovered, dt, held)
+        elif menu:
             self.menu(table, hovered, confirming, dt, held)
 
     def cheer(self, table, busy):
@@ -476,7 +505,7 @@ class View:
         canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
         canvas.text("SETTINGS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
         choices = _menu_buttons(table, confirming)
-        labels = [label for _, label, _ in MENU_ROWS] + ["Bankroll"]
+        labels = [label for _, label, _ in MENU_ROWS] + ["Bankroll", "Statistics"]
         for row, label in enumerate(labels):
             y = MENU_TOP + MENU_GAP * row + 18
             canvas.text(label, 15, (206, 214, 228), midleft=(MENU.x + 34, y))
@@ -487,6 +516,78 @@ class View:
         for button in choices:
             on = button.name == hovered
             self.button(button, self._ease("menu " + button.name, on, dt), held and on)
+
+    def statistics(self, table, hovered, dt, held):
+        """The player's record in betting mode: counts, and the bankroll hand by hand."""
+        canvas, stats, accent = self.canvas, table.stats, THEMES[table.theme].accent
+        dim = pygame.Surface(canvas.area.size, pygame.SRCALPHA)
+        dim.fill((4, 6, 10, 170))
+        canvas.blit(dim, (0, 0))
+        canvas.shadow(MENU.move(0, 10), 24, 170, 22)
+        canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
+        canvas.text("STATISTICS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
+        canvas.text(
+            "Betting mode, saved with your bankroll",
+            12,
+            ui.MUTED,
+            midtop=(MENU.centerx, MENU.y + 54),
+        )
+        if not stats.hands:
+            canvas.text(
+                "No hands yet", 20, ui.WHITE, "Bold", center=(MENU.centerx, MENU.centery - 24)
+            )
+            canvas.text(
+                "Play a hand in betting mode and your record builds here.",
+                14,
+                ui.MUTED,
+                center=(MENU.centerx, MENU.centery + 10),
+            )
+        else:
+            for number, (label, value, colour) in enumerate(statistic_tiles(stats)):
+                column, row = number % 4, number // 4
+                tile = pygame.Rect(MENU.x + 34 + column * 142, MENU.y + 90 + row * 78, 126, 62)
+                canvas.panel(tile, 14, (30, 37, 50), (19, 24, 34), (58, 70, 90))
+                canvas.text(label, 10, ui.MUTED, midtop=(tile.centerx, tile.y + 8))
+                canvas.text(value, 20, colour, "Bold", midtop=(tile.centerx, tile.y + 26))
+            self.chart(
+                stats,
+                table.rules.start_bankroll,
+                accent,
+                pygame.Rect(MENU.x + 34, MENU.y + 276, 552, 170),
+            )
+        done = _done_button()
+        on = done.name == hovered
+        self.button(done, self._ease("menu " + done.name, on, dt), held and on)
+
+    def chart(self, stats, start, accent, area):
+        """The bankroll after each hand as a line, with its low, high and latest values named."""
+        canvas, history = self.canvas, stats.history
+        canvas.text("BANKROLL, HAND BY HAND", 10, ui.MUTED, topleft=(area.x, area.y))
+        plot = pygame.Rect(area.x + 70, area.y + 26, area.w - 150, area.h - 36)
+        canvas.panel(plot.inflate(16, 16), 10, (10, 13, 20), (18, 23, 33), (62, 74, 94))
+        low, high = min(*history, start), max(*history, start)
+        span = max(high - low, 1)
+
+        def point(index, value):
+            x = plot.x + plot.w * index / max(len(history) - 1, 1)
+            return (x, plot.bottom - plot.h * (value - low) / span)
+
+        level = point(0, start)[1]  # Where the player began, to see ahead or behind at a glance.
+        canvas.line((84, 98, 120), (plot.x, level), (plot.right, level), 1)
+        canvas.text(f"{money(start)} start", 10, ui.MUTED, midleft=(plot.right + 14, level))
+        points = [point(index, value) for index, value in enumerate(history)]
+        canvas.lines(accent, False, points, 3)
+        end = points[-1]
+        canvas.circle(ui.WHITE, end, 5)
+        canvas.text(
+            money(history[-1]),
+            13,
+            ui.WHITE,
+            "Bold",
+            midleft=(end[0] + 12, min(max(end[1], plot.y + 6), plot.bottom - 6)),
+        )
+        canvas.text(f"high {money(high)}", 10, ui.GOOD, midright=(plot.x - 14, plot.y))
+        canvas.text(f"low {money(low)}", 10, ui.BAD, midright=(plot.x - 14, plot.bottom))
 
     def dealer(self, table, animator):
         """Standing behind the rail, watching the shoe while dealing."""

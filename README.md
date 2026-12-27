@@ -40,6 +40,7 @@ Use the mouse, or the keyboard:
 | Y, N | Take or decline insurance |
 | C | Coach on or off |
 | M | Switch between simple play and betting |
+| T | Statistics |
 | Esc | Settings |
 | F or F11 | Fullscreen on or off (desktop) |
 
@@ -58,11 +59,16 @@ The gear at the top right opens them. They are saved between sessions.
 - **Theme:** Neon (to begin with), Classic, Royale or Aurora.
 - **Light show:** the bulbs round the rail, lamps over the felt, drifting dust and confetti on a win. On or off.
 - **Sound** and **Coach:** on or off.
+- **Statistics:** opens your record (see below).
 - **Bankroll:** reset to $1,000, between hands. It asks a second time.
 
 Computer players hold their cards in a fan. Totals are marked **hard** (orange) or **soft** (blue: an ace is counting 11).
 
 Computer players follow basic strategy by their total: they hit, stand, double and surrender, but never split or take insurance. Their results don't affect your money.
+
+## Statistics
+
+In betting mode the game keeps a record, saved with your bankroll: hands played, won, lost and pushed, win rate, blackjacks, your biggest win, your net result, and a chart of the bankroll after each of the last 200 hands. Press **T**, or use **Statistics** in the settings. Resetting the bankroll keeps the record and shows as a jump on the chart. Simple mode keeps only its session score.
 
 ## Table rules
 

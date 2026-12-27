@@ -39,6 +39,7 @@ KEYS = {
     pygame.K_SPACE: "deal",
     pygame.K_c: "coach",
     pygame.K_m: "mode",
+    pygame.K_t: "stats",
     pygame.K_ESCAPE: "settings",
 }
 
@@ -144,14 +145,17 @@ class Game:
             name = "restart"
         if name == "mode":
             name = "mode_betting" if table.simple else "mode_simple"
-        if name == "settings" and self.menu:
+        if name == "settings" and self.menu or name == "stats" and self.menu == "stats":
             name = "close"
-        shortcut = name == "coach" and not self.menu  # It has a key but no button.
+        # The coach has a key but no button, and the statistics a key from the table.
+        shortcut = name in ("coach", "stats") and not self.menu
         if not shortcut and name not in {b.name for b in self.buttons(remove) if b.enabled}:
             return
         confirmed, self.confirm_reset = self.confirm_reset, False
         if name in ("settings", "close"):
             self.menu = name == "settings"
+        elif name == "stats":
+            self.menu = "stats"
         elif name.startswith("set_"):
             self.configure(*name.removeprefix("set_").rsplit("_", 1))
         elif name == "reset":
@@ -237,7 +241,7 @@ class Game:
             name = KEYS[event.key]
         else:
             return
-        if self.animator.busy and not self.menu and name != "settings":
+        if self.animator.busy and not self.menu and name not in ("settings", "stats"):
             self.animator.skip()  # The first click or key only hurries the cards.
         else:
             self.press(name, remove)
