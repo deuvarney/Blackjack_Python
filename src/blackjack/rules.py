@@ -38,10 +38,39 @@ class Rules:
 
 RULES = Rules()
 
+
+@dataclass(frozen=True)
+class Stakes:
+    """A table's limits. Higher ones open once the bankroll has reached unlock cents."""
+
+    name: str
+    min_bet: int
+    max_bet: int
+    chips: tuple
+    unlock: int
+
+
+# Bets stay multiples of $5, so 3:2 and halves stay exact. Behind the high_stakes flag.
+STAKES = (
+    Stakes("Low", 500, 50_000, (500, 2_500, 10_000), 0),
+    Stakes("Mid", 2_500, 250_000, (2_500, 10_000, 50_000), 500_000),
+    Stakes("High", 10_000, 1_000_000, (10_000, 50_000, 250_000), 2_500_000),
+    Stakes("Private", 50_000, 5_000_000, (50_000, 250_000, 1_000_000), 10_000_000),
+)
+STAKES_BY_NAME = {stakes.name: stakes for stakes in STAKES}
+
 # Fixed rules, printed on the felt. The dealer stands on all 17s and checks for
 # blackjack before the player acts. Doubling is allowed on any two cards, also
 # after a split. Split aces get one card each. Surrender is the first decision only.
 FELT = "Blackjack pays 3:2  ·  Dealer stands on all 17s  ·  Insurance pays 2:1"
+
+
+def chip_label(cents):
+    """A chip's value in few enough characters to sit on the chip: $5, $500, $2.5K, $10K."""
+    if cents < 100_000:
+        return money(cents)
+    thousands = cents / 100_000
+    return f"${thousands:g}K"
 
 
 def money(cents):

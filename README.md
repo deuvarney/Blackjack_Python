@@ -24,7 +24,7 @@ The web version can be installed as an app (the install icon in the address bar 
 
 Choose **Simple** or **Betting** at the top of the window:
 
-- **Simple:** hit or stand and try to beat the dealer. No money; wins, losses and pushes are counted until you quit.
+- **Simple:** hit or stand and try to beat the dealer. No money; wins, losses and pushes are counted and kept between sessions.
 - **Betting:** the full game, with chips and a saved bankroll.
 
 Use the mouse, or the keyboard:
@@ -57,6 +57,8 @@ The gear at the top right opens them. They are saved between sessions.
 - **Computer players:** none to four (two to begin with). They take effect from the next deal.
 - **Card speed:** slow, normal or fast.
 - **Theme:** Neon (to begin with), Classic, Royale or Aurora.
+- **Motion:** full or reduced. Reduced puts cards down almost at once, turns off the light show, dust and confetti and the pulsing of lights, and keeps faces from fidgeting (they still react to the hand). In the browser it starts reduced if your system asks for less motion, until you choose.
+- **Stakes** (flag `high_stakes`): four tables, Low ($5-$500), Mid ($25-$2,500), High ($100-$10,000) and Private ($500-$50,000). The first is always open; each next one opens once your bankroll has reached $5,000, $25,000 and $100,000, and stays open after. Change tables between hands in Settings. If a loss leaves you short of a table's minimum bet, you drop to the highest one you can cover. Resetting the bankroll goes back to Low.
 - **Light show:** the bulbs round the rail, lamps over the felt, drifting dust and confetti on a win. On or off.
 - **Sound** and **Coach:** on or off.
 - **Statistics:** opens your record (see below).
@@ -68,7 +70,7 @@ Computer players follow basic strategy by their total: they hit, stand, double a
 
 ## Statistics
 
-In betting mode the game keeps a record, saved with your bankroll: hands played, won, lost and pushed, win rate, blackjacks, your biggest win, your net result, and a chart of the bankroll after each of the last 200 hands. Press **T**, or use **Statistics** in the settings. Resetting the bankroll keeps the record and shows as a jump on the chart. Simple mode keeps only its session score.
+Each mode keeps its own record, saved between sessions. In betting mode it is saved with your bankroll: hands played, won, lost and pushed, win rate, blackjacks, your biggest win, your net result, and a chart of the bankroll after each of the last 200 hands. Press **T**, or use **Statistics** in the settings. Resetting the bankroll keeps the record and shows as a jump on the chart. Simple mode's record has the counts without the money or the chart. **Clear record** on the statistics screen, pressed twice, starts the current mode's record again; it does not touch your bankroll.
 
 ## Feature flags
 

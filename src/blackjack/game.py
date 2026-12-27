@@ -7,10 +7,11 @@ import sys
 import pygame
 
 from . import assets, storage, view
-from .animation import PACES, Animator
+from .animation import PACES, REDUCED_PACE, Animator
 from .canvas import Canvas
 from .cards import Shoe
 from .flags import Flags
+from .quality import Quality
 from .round import Action
 from .rules import RULES
 from .strategy import advise
@@ -31,9 +32,9 @@ KEYS = {
     pygame.K_y: "insure",
     pygame.K_i: "insure",
     pygame.K_n: "decline",
-    pygame.K_1: "chip5",
-    pygame.K_2: "chip25",
-    pygame.K_3: "chip100",
+    pygame.K_1: "slot0",
+    pygame.K_2: "slot1",
+    pygame.K_3: "slot2",
     pygame.K_BACKSPACE: "clear",
     pygame.K_RETURN: "deal",
     pygame.K_KP_ENTER: "deal",
@@ -43,6 +44,13 @@ KEYS = {
     pygame.K_t: "stats",
     pygame.K_ESCAPE: "settings",
 }
+
+
+def _prefers_reduced_motion():
+    """Whether the browser says its user would rather not have things move."""
+    import platform
+
+    return bool(platform.window.matchMedia("(prefers-reduced-motion: reduce)").matches)
 
 
 def _browser_size():
@@ -61,6 +69,7 @@ class Game:
     def __init__(self, store=None, rng=None, stacked=(), dev=False, flags=None):
         pygame.init()
         self.flags = flags or Flags()
+        self.quality = Quality(self.flags["adaptive_quality"])
         self.window, self.fullscreen = None, False
         if sys.platform == "emscripten":
             screen = pygame.display.set_mode(_browser_size())
@@ -72,7 +81,7 @@ class Game:
         self.canvas = Canvas(screen, view.SIZE)
         self.checked_at = 0.0
         shoe = Shoe(rng or random.Random(), RULES.decks, RULES.penetration, stacked)
-        self.table = Table(shoe, store or storage.default_store())
+        self.table = Table(shoe, store or storage.default_store(), tables=self.flags["high_stakes"])
         self.view = view.View(self.canvas)
         self.sounds = {
             name: assets.sound(name, volume)
@@ -85,7 +94,8 @@ class Game:
             )
         }
         self.animator = Animator(view.SHOE_POS)
-        self.animator.pace = PACES[self.table.speed]
+        self.follow_system_motion()
+        self.set_pace()
         self.menu = False
         self.confirm_reset = False
         self.dev = dev
@@ -158,6 +168,11 @@ class Game:
             self.menu = name == "settings"
         elif name == "stats":
             self.menu = "stats"
+        elif name == "clear_record":
+            if confirmed:
+                table.clear_record()
+            else:
+                self.confirm_reset = True
         elif name.startswith("set_"):
             self.configure(*name.removeprefix("set_").rsplit("_", 1))
         elif name == "reset":
@@ -193,9 +208,20 @@ class Game:
 
     def configure(self, setting, index):
         self.table.configure(setting, CHOICES[setting][int(index)])
-        self.animator.pace = PACES[self.table.speed]
+        self.set_pace()
         if setting == "coach":
             self.note = ""
+
+    def follow_system_motion(self):
+        """Until the player has chosen, reduce motion if the browser's user asked for that. It is
+        not saved, so a later change of mind in the system settings is followed too."""
+        if sys.platform == "emscripten" and "motion" not in self.table.store.load():
+            if _prefers_reduced_motion():
+                self.table.motion = "reduced"
+
+    def set_pace(self):
+        """Cards move at the chosen speed, or all but at once when motion is reduced."""
+        self.animator.pace = REDUCED_PACE if self.table.calm else PACES[self.table.speed]
 
     def check(self, action):
         """With the coach on, note a move that differs from basic strategy."""
@@ -241,6 +267,8 @@ class Game:
         elif event.type == pygame.KEYDOWN and event.key in KEYS:
             remove = bool(getattr(event, "mod", 0) & pygame.KMOD_SHIFT)
             name = KEYS[event.key]
+            if name.startswith("slot"):  # The 1, 2 and 3 keys are the table's three chips.
+                name = f"chip{self.table.rules.chips[int(name[4:])] // 100}"
         else:
             return
         if self.animator.busy and not self.menu and name not in ("settings", "stats"):
@@ -250,6 +278,7 @@ class Game:
 
     def update(self, dt=0.0):
         self.fit(dt)
+        self.quality.update(dt)
         for event in pygame.event.get():
             self.handle(event)
         if self.animator.update(dt):
@@ -278,6 +307,7 @@ class Game:
             menu=self.menu,
             removing=removing,
             confirming=self.confirm_reset,
+            quality=self.quality,
         )
         if self.window:
             self.window.flip()

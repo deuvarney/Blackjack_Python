@@ -13,6 +13,7 @@ import pytest
 from blackjack import avatars, storage, themes, view
 from blackjack import game as game_module
 from blackjack.cards import Card
+from blackjack.flags import Flags
 from blackjack.game import Game
 from blackjack.hand import Hand
 from blackjack.storage import MemoryStore
@@ -829,3 +830,143 @@ def test_the_other_themes_are_drawn_while_the_settings_are_open():
         game.table.configure("theme", theme)
         game.update(0.05)
     assert scene.backdrop.cache_info().misses == misses  # Choosing one draws nothing new.
+
+
+def test_a_record_is_cleared_by_pressing_twice_and_only_that_mode_s():
+    game = make_game()
+    play_hands(game, 3)
+    key(game, pygame.K_t)
+    assert "clear_record" in {b.name for b in game.buttons()}
+    click(game, "clear_record")
+    assert game.table.stats.hands == 3  # Asked, not done.
+    assert next(b.label for b in game.buttons() if b.name == "clear_record").startswith("Press")
+    click(game, "clear_record")
+    assert game.table.stats.hands == 0
+    assert "clear_record" not in {b.name for b in game.buttons()}  # Nothing left to clear.
+
+
+def test_pressing_something_else_calls_off_a_clear():
+    game = make_game()
+    play_hands(game, 1)
+    key(game, pygame.K_t)
+    click(game, "clear_record")
+    click(game, "close")
+    key(game, pygame.K_t)
+    click(game, "clear_record")
+    assert game.table.stats.hands == 1
+
+
+def test_simple_mode_has_its_own_statistics_screen_without_money():
+    game = make_game()
+    click(game, "mode_simple")
+    play_hands(game, 4)
+    assert game.table.simple_stats.hands == 4
+    key(game, pygame.K_t)
+    game.update(0.1)
+    labels = [label for label, _, _ in view.statistic_tiles(game.table.record, simple=True)]
+    assert "NET RESULT" not in labels and "HANDS" in labels
+
+
+def watch_pose(mood, seconds, **kwargs):
+    poses = [mood.update(step / 30, **kwargs) for step in range(int(seconds * 30))]
+    return {
+        key: {round(pose[key], 6) for pose in poses}
+        for key in ("yaw", "tilt", "breath", "blink", "pop")
+    }
+
+
+def test_a_calm_face_does_not_fidget():
+    moving = watch_pose(avatars.Mood(2), 40)
+    still = watch_pose(avatars.Mood(2), 40, calm=True)
+    assert len(moving["yaw"]) > 1 and len(moving["breath"]) > 1  # Not still when not calm.
+    assert all(len(values) == 1 for values in still.values()), still
+
+
+def test_a_calm_face_still_answers_the_table():
+    mood = avatars.Mood(2)
+    calm = [mood.update(step / 30, "surprised", calm=True) for step in range(60)]
+    assert calm[-1]["open"] > 0.05  # Mouth open: it reacted.
+
+
+def test_reduced_motion_turns_off_the_light_show_and_cuts_card_movement():
+    game = make_game("10", "9", "5", "8")
+    game.configure("motion", 1)
+    assert game.table.calm and not game.table.light_show and game.table.lights
+    assert game.animator.pace < 0.1
+    game.press("deal")
+    game.update(0.3)
+    assert not game.animator.busy  # Dealt almost at once.
+
+
+def test_reduced_motion_is_a_setting_in_the_menu_and_is_saved(save_file):
+    game = make_game(store=storage.FileStore(save_file))
+    click(game, "settings")
+    click(game, "set_motion_1")
+    assert game.table.motion == "reduced"
+    assert make_game(store=storage.FileStore(save_file)).table.motion == "reduced"
+    game.update(0.1)
+
+
+def test_the_browsers_reduced_motion_preference_is_followed_until_the_player_chooses(monkeypatch):
+    game = make_game()
+    monkeypatch.setattr(game_module, "_prefers_reduced_motion", lambda: True)
+    monkeypatch.setattr(game_module.sys, "platform", "emscripten")
+    game.table.motion = "full"
+    game.follow_system_motion()
+    assert game.table.motion == "reduced"
+    game.table.store.save({"motion": "full"})  # The player has chosen.
+    game.table.motion = "full"
+    game.follow_system_motion()
+    assert game.table.motion == "full"
+
+
+def slow_game(flag):
+    from blackjack.flags import Flags
+
+    game = Game(store=MemoryStore(), flags=Flags(["adaptive_quality"] if flag else []))
+    pygame.event.clear()
+    for _ in range(200):  # Eight seconds of frames at 25 a second.
+        game.update(1 / 25)
+    return game
+
+
+def test_quality_does_not_change_unless_the_flag_is_on():
+    game = slow_game(flag=False)
+    assert game.quality.level == 2 and game.view.lit
+
+
+def test_with_the_flag_slow_frames_switch_the_lights_off_and_redraw_faces_less(monkeypatch):
+    game = slow_game(flag=True)
+    assert game.quality.level < 2
+    assert not game.view.lit and game.view.face_rate < 30
+    calls = count_figures(monkeypatch)
+    for _ in range(50):
+        game.update(1 / 25)
+    seconds = 2.0
+    assert calls.count("Iris") <= seconds * game.view.face_rate + 2
+
+
+def test_a_slow_game_still_plays_a_whole_round():
+    game = slow_game(flag=True)
+    game.table.add_chip(500)
+    play_hands(game, 2)
+    assert game.table.stats.hands == 2
+
+
+def test_the_number_keys_are_the_chips_of_the_table():
+    store = MemoryStore()
+    store.save({"balance": 3_000_000, "best": 3_000_000})
+    game = Game(store=store, flags=Flags.parse("high_stakes"))
+    pygame.event.clear()
+    game.configure("stakes", 2)
+    assert game.table.stakes == "High"
+    game.table.clear_bet()
+    key(game, pygame.K_3)
+    assert game.table.bet == 250_000
+
+
+def test_the_stakes_row_is_in_the_settings_only_when_the_flag_is_on():
+    on = Game(store=MemoryStore(), flags=Flags.parse("high_stakes"))
+    off = make_game()
+    assert any(b.name.startswith("set_stakes_") for b in view._menu_buttons(on.table, False))
+    assert not any(b.name.startswith("set_stakes_") for b in view._menu_buttons(off.table, False))
