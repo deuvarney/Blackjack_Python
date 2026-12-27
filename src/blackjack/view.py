@@ -399,6 +399,8 @@ class View:
         self.canvas = canvas
         self.time = 0.0
         self.calm = False  # Reduced motion: no pulsing, drifting or fidgeting.
+        self.lit = True  # Whether the lights are on: the setting, and the quality being kept up.
+        self.face_rate = FACE_RATE
         self.face_time = {}  # Each face's own clock: it ticks at FACE_RATE, not every frame.
         self.face_due = {}
         self.warmed, self.warm_wait, self.warmed_scale = set(), 0.0, None  # Rooms already drawn.
@@ -432,10 +434,13 @@ class View:
         menu=False,
         removing=False,
         confirming=False,
+        quality=None,
     ):
         """advice is the button the coach suggests, note its last correction."""
         self.time += dt
         self.calm = table.calm
+        self.lit = table.light_show and (quality is None or quality.lights)
+        self.face_rate = quality.face_rate if quality else FACE_RATE
         busy = animator.busy
         shuffling = animator.shuffling()
         news = (
@@ -449,12 +454,12 @@ class View:
         canvas = self.canvas
         canvas.blit(scene.backdrop(SIZE, table.theme, canvas.scale), (0, 0))
         self.dealer(table, animator)
-        self.lights.rail(canvas, table.theme, table.light_show)
+        self.lights.rail(canvas, table.theme, self.lit)
         # The printed rules make way for an announcement in the same place.
         if news is None or news.y >= PLAYER_Y:
             lettering = scene.printed_rules(table.mode, table.theme, canvas.scale)
             canvas.blit(lettering, scene.LETTERING.topleft)
-        if table.light_show:
+        if self.lit:
             self.lights.felt(canvas, table.theme)
         back = cardart.back(canvas.scale)
         on_table = len(table.round.dealt) if table.round else 0
@@ -476,10 +481,10 @@ class View:
             self.cards(table.round, animator, None if menu else mouse, dt)
             self.badges(table, animator)
         self.computer_players(table, animator)
-        if table.light_show:
+        if self.lit:
             self.lights.air(canvas, table.theme)
         self.cheer(table, busy)
-        if table.light_show:
+        if self.lit:
             self.lights.shower(canvas)
         if news:
             self.announce(news)
@@ -515,7 +520,7 @@ class View:
         if busy or round_ is None or not round_.over or round_ is self.cheered:
             return
         self.cheered = round_
-        if not table.light_show:
+        if not self.lit:
             return
         if round_.outcome == "win":
             blackjack = any(hand.result is Result.BLACKJACK for hand in round_.hands)
@@ -633,10 +638,10 @@ class View:
         rest."""
         if who not in self.face_due:
             self.face_time[who] = self.time
-            self.face_due[who] = self.time + (len(self.face_due) % 2) / (2 * FACE_RATE)
+            self.face_due[who] = self.time + (len(self.face_due) % 2) / (2 * self.face_rate)
         if self.time >= self.face_due[who]:
             self.face_time[who] = self.time
-            self.face_due[who] = max(self.face_due[who] + 1 / FACE_RATE, self.time)
+            self.face_due[who] = max(self.face_due[who] + 1 / self.face_rate, self.time)
         return self.face_time[who]
 
     def dealer(self, table, animator):

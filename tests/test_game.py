@@ -917,3 +917,36 @@ def test_the_browsers_reduced_motion_preference_is_followed_until_the_player_cho
     game.table.motion = "full"
     game.follow_system_motion()
     assert game.table.motion == "full"
+
+
+def slow_game(flag):
+    from blackjack.flags import Flags
+
+    game = Game(store=MemoryStore(), flags=Flags(["adaptive_quality"] if flag else []))
+    pygame.event.clear()
+    for _ in range(200):  # Eight seconds of frames at 25 a second.
+        game.update(1 / 25)
+    return game
+
+
+def test_quality_does_not_change_unless_the_flag_is_on():
+    game = slow_game(flag=False)
+    assert game.quality.level == 2 and game.view.lit
+
+
+def test_with_the_flag_slow_frames_switch_the_lights_off_and_redraw_faces_less(monkeypatch):
+    game = slow_game(flag=True)
+    assert game.quality.level < 2
+    assert not game.view.lit and game.view.face_rate < 30
+    calls = count_figures(monkeypatch)
+    for _ in range(50):
+        game.update(1 / 25)
+    seconds = 2.0
+    assert calls.count("Iris") <= seconds * game.view.face_rate + 2
+
+
+def test_a_slow_game_still_plays_a_whole_round():
+    game = slow_game(flag=True)
+    game.table.add_chip(500)
+    play_hands(game, 2)
+    assert game.table.stats.hands == 2

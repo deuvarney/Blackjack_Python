@@ -54,6 +54,7 @@ docs/ROADMAP.md
 - Cache anything that takes long to draw, keyed by scale, and bound the cache: resizing makes new scales. The browser is slower than the desktop, so it stops at `WEB_MAX_SCALE`.
 - Simple mode is a `Round` with `simple=True`: no bet, hit and stand only.
 - A new feature starts as a line in `FLAGS` (`flags.py`) and an `if flags["name"]` where it plugs in, and the README's table lists it (a test checks). Make it the default when it is done; delete the flag and the old way once it has been the default a while. Flags are never saved.
+- `quality.py` (flag `adaptive_quality`) lowers the light show and the face rate when frames come late, and never raises quality it has had to take back. Anything new that is costly to draw should ask `View.lit` or `View.face_rate`, not the setting.
 - Settings live on `Table`: their allowed values in `CHOICES`, a new player's in `DEFAULTS`. Tests set the default number of computer players to 0 so stacked cards land where expected.
 - With computer players the deal goes round the seats from the right of the screen, so stacked cards are not in the plain order above. `--cards` in developer mode turns them off.
 - A reshuffle is only drawn: `Table.deal()` shuffles at once and notes `shuffled_from`; the `Animator` holds the first card back while `shuffling()`, and the view counts the piles from that number.
