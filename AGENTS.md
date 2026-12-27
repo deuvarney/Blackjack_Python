@@ -11,6 +11,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy                            # the modules that must not import pygame
 uv run pytest --cov=blackjack          # CI requires 95% (it was 97% when set)
 uv run python tools/build_web.py       # web build into src/build/web
+uv run python tools/benchmark.py       # frame times, before and after a speed change
 uv run --group web pytest -m web       # needs network and `playwright install chromium`
 ```
 
@@ -38,7 +39,7 @@ src/blackjack/
   avatars.py         dealer's and players' portraits and moods
   game.py            input and main loop
 src/assets/          sounds and font with their licences, rendered portraits
-tools/               build_web.py, make_icon.py, make_preview.py (`--group web`), render_avatars.py (`--group art`)
+tools/               benchmark.py, build_web.py, make_icon.py, make_preview.py (`--group web`), render_avatars.py (`--group art`)
 web/                 the page pygbag fills in (loading screen), the icons and the link preview picture
 tests/               tests/web/ holds the browser smoke test
 docs/ROADMAP.md
@@ -67,6 +68,7 @@ docs/ROADMAP.md
 - A Python error in the browser leaves the last frame on screen. `src/main.py` sends the traceback to the console, which the smoke test reads.
 - The smoke test finds the Deal button through `view.buttons()` and recognises the table by the violet felt of the default theme.
 - A theme is one entry in `themes.py`; the settings menu picks it up. The menu has room for four.
+- Faces are the costliest thing drawn. They run on their own clock at `FACE_RATE` (30 a second, taking turns), and `avatars` keeps the latest picture of each person, so an unchanged pose is not drawn again: always give a face its pose through `Mood`, and never draw one from a changing value that is not in the pose. Measure a speed change with `tools/benchmark.py`; it reports CPU time, because wall time on a busy machine is far too noisy to compare.
 - Lights and faces use their own random generators, so they never change the deal.
 - Don't edit the portraits by hand: change `tools/render_avatars.py` and run it. It renders only the still layers: eyes, brows and mouth are drawn each frame by `avatars.py`, which holds the face colours (`FACES`) and expressions.
 - Keep faces moving through the springs in `Mood`; setting a pose value directly makes it jump.

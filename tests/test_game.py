@@ -755,3 +755,77 @@ def test_the_discard_pile_is_centred_in_its_outline(count):
     assert abs(box.centerx - scene.DISCARD_SPOT.centerx) <= 1
     assert abs(box.centery - scene.DISCARD_SPOT.centery) <= 1
     assert outline.contains(box.inflate(-2, -2))
+
+
+def count_figures(monkeypatch):
+    calls = []
+    original = avatars._figure
+
+    def counting(persona, pose, pop=0.0):
+        calls.append(persona.name)
+        return original(persona, pose, pop)
+
+    monkeypatch.setattr(avatars, "_figure", counting)
+    return calls
+
+
+def test_an_unchanged_pose_reuses_its_picture():
+    make_game()  # The pictures need a display.
+    pose = avatars.Mood(1).update(0.0)
+    persona = avatars.PEOPLE["left_in"]
+    first = avatars.parts(persona, pose, 1.0)
+    assert avatars.parts(persona, dict(pose), 1.0) is first
+    assert avatars.parts(persona, {**pose, "yaw": pose["yaw"] + 0.5}, 1.0) is not first
+    assert avatars.parts(persona, pose, 2.0) is not first  # A different size is a new picture.
+
+
+def test_faces_are_redrawn_at_most_thirty_times_a_second(monkeypatch):
+    game = make_game()
+    game.table.configure("bots", 2)
+    for _ in range(10):
+        game.update(1 / 60)
+    calls = count_figures(monkeypatch)
+    for _ in range(60):  # One second at 60 frames a second.
+        game.update(1 / 60)
+    for name in ("Iris", "Max"):
+        assert calls.count(name) <= 32  # 30, and a frame either side.
+    assert calls.count("Iris") > 20  # But they do still move.
+
+
+def test_faces_still_follow_a_long_frame_in_one_step():
+    game = make_game()
+    game.update(1 / 60)
+    game.update(0.5)  # The browser stalled: the faces catch up at once.
+    game.update(1 / 60)
+    assert all(
+        game.view.time - t <= 1 / 30 + 1e-9 for t in game.view.face_time.values()
+    )  # None is left behind.
+
+
+def test_the_faces_take_turns_so_no_frame_draws_them_all(monkeypatch):
+    game = make_game()
+    game.table.configure("bots", 4)
+    for _ in range(10):
+        game.update(1 / 60)
+    calls, per_frame = count_figures(monkeypatch), []
+    for _ in range(30):
+        calls.clear()
+        game.update(1 / 60)
+        per_frame.append(len(calls))
+    assert max(per_frame) <= 3 and min(per_frame) >= 1  # Of five faces.
+
+
+def test_the_other_themes_are_drawn_while_the_settings_are_open():
+    from blackjack import scene
+
+    game = make_game()
+    game.table.configure("theme", "neon")
+    game.update(0.1)
+    click(game, "settings")
+    for _ in range(60):  # Over two seconds: each theme takes a turn.
+        game.update(0.05)
+    misses = scene.backdrop.cache_info().misses
+    for theme in themes.THEMES:
+        game.table.configure("theme", theme)
+        game.update(0.05)
+    assert scene.backdrop.cache_info().misses == misses  # Choosing one draws nothing new.
