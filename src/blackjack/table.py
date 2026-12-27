@@ -47,11 +47,11 @@ class Table:
             valid = type(value) is type(allowed[0]) and value in allowed
             setattr(self, name, value if valid else DEFAULTS[name])
         self.mode = saved.get("mode") if saved.get("mode") in MODES else "betting"
-        self.score = {"win": 0, "loss": 0, "push": 0}  # Simple mode, this session.
         self.round = None
         self.shuffled = False  # Whether the last deal started with a shuffle.
         self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
         self.stats = Stats.from_dict(saved.get("stats"))
+        self.simple_stats = Stats.from_dict(saved.get("simple_stats"))
         self._counted: Round | None = None  # The last round added to the record.
         self._fit_bet()
 
@@ -65,6 +65,15 @@ class Table:
     @property
     def simple(self):
         return self.mode == "simple"
+
+    @property
+    def score(self):
+        """Simple mode counts shown beside the table."""
+        return {
+            "win": self.simple_stats.wins,
+            "loss": self.simple_stats.losses,
+            "push": self.simple_stats.pushes,
+        }
 
     @property
     def between_hands(self):
@@ -92,6 +101,14 @@ class Table:
     def reset_bankroll(self):
         if self.between_hands:
             self._restart()
+
+    def clear_stats(self):
+        """Start a fresh record for the mode being played, without touching the bankroll."""
+        if self.simple:
+            self.simple_stats = Stats()
+        else:
+            self.stats = Stats()
+        self.save()
 
     def _restart(self):
         self.balance = self.rules.start_bankroll
@@ -161,13 +178,14 @@ class Table:
 
     def _after_move(self, round_):
         if round_.over:
-            if round_.simple:
-                self.score[round_.outcome] += 1
-            else:
-                if self._counted is not round_:
-                    self._counted = round_
-                    natural = any(hand.result is Result.BLACKJACK for hand in round_.hands)
+            if self._counted is not round_:
+                self._counted = round_
+                natural = any(hand.result is Result.BLACKJACK for hand in round_.hands)
+                if round_.simple:
+                    self.simple_stats.record_outcome(round_.outcome, natural)
+                else:
                     self.stats.record(round_.net, natural, self.balance)
+            if not round_.simple:
                 self._fit_bet()
         # Saved after every move, so leaving mid-hand can't take a bet back.
         self.save()
@@ -178,6 +196,7 @@ class Table:
             "bet": self.bet,
             "mode": self.mode,
             "stats": self.stats.to_dict(),
+            "simple_stats": self.simple_stats.to_dict(),
         }
         data.update({name: getattr(self, name) for name in CHOICES})
         self.store.save(data)

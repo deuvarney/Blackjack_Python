@@ -693,7 +693,10 @@ def test_statistics_open_from_the_table_by_key_and_close_the_same_way():
     game = make_game()
     key(game, pygame.K_t)
     assert game.menu == "stats"
-    assert [b.name for b in game.buttons()] == ["close"]
+    assert [(b.name, b.enabled) for b in game.buttons()] == [
+        ("clear_stats", False),
+        ("close", True),
+    ]
     key(game, pygame.K_t)
     assert not game.menu
 
@@ -739,6 +742,62 @@ def test_statistics_draw_when_the_record_is_all_one_value():
     game.table.stats.record(0, False, 100_000)  # A push: the chart is a flat line.
     key(game, pygame.K_t)
     game.update(0.1)
+
+
+def test_clearing_statistics_takes_two_presses_and_leaves_the_bankroll_alone():
+    game = make_game("10", "9", "9", "8")
+    play_hands(game, 1)
+    balance = game.table.balance
+    assert balance == 100_500
+    key(game, pygame.K_t)
+    click(game, "clear_stats")
+    assert game.confirm_reset and game.table.stats.hands == 1
+    clear_button = next(b for b in game.buttons() if b.name == "clear_stats")
+    assert clear_button.label == "Press again to clear"
+    click(game, "clear_stats")
+    assert not game.confirm_reset
+    assert game.menu == "stats"
+    assert (game.table.stats.hands, game.table.balance) == (0, balance)
+    assert not next(b for b in game.buttons() if b.name == "clear_stats").enabled
+
+
+def test_closing_statistics_cancels_a_pending_clear():
+    game = make_game("10", "9", "9", "8")
+    play_hands(game, 1)
+    key(game, pygame.K_t)
+    click(game, "clear_stats")
+    assert game.confirm_reset
+    click(game, "close")
+    assert not game.confirm_reset and not game.menu and game.table.stats.hands == 1
+
+
+def test_simple_mode_statistics_show_counts_only_and_can_be_cleared(monkeypatch):
+    game = make_game("A", "9", "K", "7")
+    click(game, "mode_simple")
+    key(game, pygame.K_t)
+    game.update(0.1)  # Empty simple-mode statistics screen.
+    key(game, pygame.K_t)
+    play_hands(game, 1)
+
+    tiles = view.statistic_tiles(game.table.simple_stats, simple=True)
+    labels = [label for label, _, _ in tiles]
+    assert labels == ["HANDS", "WON", "LOST", "PUSHED", "WIN RATE", "BLACKJACKS"]
+
+    chart_called = False
+
+    def fail_chart(*args, **kwargs):
+        nonlocal chart_called
+        chart_called = True
+
+    monkeypatch.setattr(game.view, "chart", fail_chart)
+    key(game, pygame.K_t)
+    game.update(0.1)
+    assert not chart_called
+
+    click(game, "clear_stats")
+    click(game, "clear_stats")
+    assert game.table.simple_stats.hands == 0
+    assert game.table.score == {"win": 0, "loss": 0, "push": 0}
 
 
 @pytest.mark.parametrize("count", [1, 40, 156, 312])

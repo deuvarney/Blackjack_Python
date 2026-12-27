@@ -164,6 +164,11 @@ class Game:
                 self.menu = False
             else:
                 self.confirm_reset = True
+        elif name == "clear_stats":
+            if confirmed:
+                table.clear_stats()
+            else:
+                self.confirm_reset = True
         elif name == "coach":
             self.configure("coach", CHOICES["coach"].index(not table.coach))
         elif name.startswith("mode_"):

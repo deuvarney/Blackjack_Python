@@ -81,3 +81,19 @@ def test_bad_values_in_a_good_record_are_dropped():
         0,
         0,
     )
+
+
+def test_simple_outcomes_are_counted_without_money_or_history():
+    stats = Stats()
+    stats.record_outcome("win", True)
+    stats.record_outcome("loss", False)
+    stats.record_outcome("push", False)
+    assert (stats.hands, stats.wins, stats.losses, stats.pushes, stats.blackjacks) == (
+        3,
+        1,
+        1,
+        1,
+        1,
+    )
+    assert (stats.biggest_win, stats.net, stats.history) == (0, 0, [])
+    assert Stats.from_dict(stats.to_dict()) == stats

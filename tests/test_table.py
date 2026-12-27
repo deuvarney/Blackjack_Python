@@ -276,3 +276,49 @@ def test_resetting_the_bankroll_adds_a_point_to_the_chart():
     game.reset_bankroll()
     assert len(game.stats.history) == before + 1
     assert game.stats.history[-1] == 100_000
+
+
+def test_the_simple_mode_record_is_saved_between_sessions(tmp_path):
+    store = FileStore(tmp_path / "save.json")
+    game = table(store, stacked=["A", "9", "K", "7", "10", "10", "8", "8"])
+    game.set_mode("simple")
+    game.deal()
+    play(game, Action.STAND)
+    again = table(store)
+    assert (again.simple_stats.hands, again.simple_stats.wins, again.simple_stats.pushes) == (
+        2,
+        1,
+        1,
+    )
+    assert again.simple_stats.blackjacks == 1
+    assert again.score == {"win": 1, "loss": 0, "push": 1}
+    assert again.stats.hands == 0
+
+
+def test_clearing_the_record_only_clears_the_current_mode_and_keeps_the_bankroll(tmp_path):
+    store = FileStore(tmp_path / "save.json")
+    game = table(store, stacked=["10", "9", "9", "8", "10", "9", "9", "8"])
+    play(game, Action.STAND)
+    balance = game.balance
+    game.set_mode("simple")
+    play(game, Action.STAND)
+
+    game.set_mode("betting")
+    game.clear_stats()
+    assert game.stats.hands == 0
+    assert game.balance == balance
+    assert game.simple_stats.hands == 1
+
+    game.set_mode("simple")
+    game.clear_stats()
+    assert game.simple_stats.hands == 0
+    assert game.score == {"win": 0, "loss": 0, "push": 0}
+    again = table(store)
+    assert (again.stats.hands, again.simple_stats.hands, again.balance) == (0, 0, balance)
+
+
+def test_a_damaged_simple_record_does_not_stop_the_game(tmp_path):
+    path = tmp_path / "save.json"
+    path.write_text(json.dumps({"mode": "simple", "simple_stats": {"hands": 3, "wins": 1}}))
+    game = table(FileStore(path))
+    assert (game.simple_stats.hands, game.score) == (0, {"win": 0, "loss": 0, "push": 0})

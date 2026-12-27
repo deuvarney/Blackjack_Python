@@ -1,4 +1,4 @@
-"""A player's record in betting mode: hands won and lost, the biggest win and the bankroll's path."""
+"""A player's record: hands won and lost, and in betting mode the bankroll's path."""
 
 from dataclasses import dataclass, field
 
@@ -36,6 +36,17 @@ class Stats:
             self.pushes += 1
         self.net += net
         self.note_balance(balance)
+
+    def record_outcome(self, outcome, blackjack):
+        """Add a finished simple-mode hand: outcome is 'win', 'loss' or 'push'."""
+        self.hands += 1
+        self.blackjacks += blackjack
+        if outcome == "win":
+            self.wins += 1
+        elif outcome == "loss":
+            self.losses += 1
+        else:
+            self.pushes += 1
 
     def note_balance(self, balance):
         """Add a point to the chart, for example after the bankroll is reset."""
