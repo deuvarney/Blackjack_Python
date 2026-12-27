@@ -127,6 +127,17 @@ def _menu_buttons(table, confirming):
     return [*found, _done_button()]
 
 
+def _stats_buttons(table, confirming=False):
+    """Done, and under a record to clear, a button that asks twice."""
+    found = [_done_button()]
+    if table.record.hands:
+        words = "Press again" if confirming else "Clear record"
+        colour = (188, 52, 66) if confirming else SLATE
+        clear = pygame.Rect(MENU.x + 24, MENU.bottom - 24 - 34, 172, 34)
+        found.append(Button("clear_record", clear, words, colour))
+    return found
+
+
 def _done_button():
     done = pygame.Rect(0, 0, 200, 46)
     done.midbottom = (MENU.centerx, MENU.bottom - 24)
@@ -137,7 +148,7 @@ def buttons(table, removing=False, menu=False, confirming=False):
     """The buttons on screen. Only the enabled ones can be pressed. removing is the
     Shift key: the chips take their amount off the bet."""
     if menu == "stats":
-        return [_done_button()]
+        return _stats_buttons(table, confirming)
     if menu:
         return _menu_buttons(table, confirming)
     return _play_buttons(table, removing) + _top_bar(table)
@@ -325,10 +336,19 @@ def banner(table):
     return Banner(headline, colour, "  ·  ".join(details))
 
 
-def statistic_tiles(stats):
-    """(label, value, colour) for each figure on the statistics screen."""
+def statistic_tiles(stats, simple=False):
+    """(label, value, colour) for each figure on the statistics screen. Simple play has no money."""
     rate = stats.win_rate
     sign = "+" if stats.net > 0 else ""
+    if simple:
+        return [
+            ("HANDS", str(stats.hands), ui.WHITE),
+            ("WON", str(stats.wins), ui.GOOD),
+            ("LOST", str(stats.losses), ui.BAD),
+            ("PUSHED", str(stats.pushes), ui.WHITE),
+            ("WIN RATE", f"{rate:.0%}", ui.WHITE),
+            ("BLACKJACKS", str(stats.blackjacks), ui.GOLD),
+        ]
     return [
         ("HANDS", str(stats.hands), ui.WHITE),
         ("WON", str(stats.wins), ui.GOOD),
@@ -480,7 +500,7 @@ class View:
                 words = "Release Shift to add" if removing else "Shift-click to remove"
                 self.badge((button.rect.centerx, button.rect.y - 34), [[(words, 11, ui.WHITE)]])
         if menu == "stats":
-            self.statistics(table, hovered, dt, held)
+            self.statistics(table, hovered, dt, held, confirming)
         elif menu:
             self.menu(table, hovered, confirming, dt, held)
             self.warm(dt)
@@ -522,47 +542,41 @@ class View:
             on = button.name == hovered
             self.button(button, self._ease("menu " + button.name, on, dt), held and on)
 
-    def statistics(self, table, hovered, dt, held):
-        """The player's record in betting mode: counts, and the bankroll hand by hand."""
-        canvas, stats, accent = self.canvas, table.stats, THEMES[table.theme].accent
+    def statistics(self, table, hovered, dt, held, confirming=False):
+        """The player's record in the mode being played: counts, and in betting the bankroll
+        hand by hand."""
+        canvas, stats, accent = self.canvas, table.record, THEMES[table.theme].accent
         dim = pygame.Surface(canvas.area.size, pygame.SRCALPHA)
         dim.fill((4, 6, 10, 170))
         canvas.blit(dim, (0, 0))
         canvas.shadow(MENU.move(0, 10), 24, 170, 22)
         canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
         canvas.text("STATISTICS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
-        canvas.text(
-            "Betting mode, saved with your bankroll",
-            12,
-            ui.MUTED,
-            midtop=(MENU.centerx, MENU.y + 54),
-        )
+        where = "Simple mode" if table.simple else "Betting mode, saved with your bankroll"
+        canvas.text(where, 12, ui.MUTED, midtop=(MENU.centerx, MENU.y + 54))
         if not stats.hands:
             canvas.text(
                 "No hands yet", 20, ui.WHITE, "Bold", center=(MENU.centerx, MENU.centery - 24)
             )
             canvas.text(
-                "Play a hand in betting mode and your record builds here.",
+                f"Play a hand in {'simple' if table.simple else 'betting'} mode and your record builds here.",
                 14,
                 ui.MUTED,
                 center=(MENU.centerx, MENU.centery + 10),
             )
         else:
-            for number, (label, value, colour) in enumerate(statistic_tiles(stats)):
+            for number, (label, value, colour) in enumerate(statistic_tiles(stats, table.simple)):
                 column, row = number % 4, number // 4
                 tile = pygame.Rect(MENU.x + 34 + column * 142, MENU.y + 90 + row * 78, 126, 62)
                 canvas.panel(tile, 14, (30, 37, 50), (19, 24, 34), (58, 70, 90))
                 canvas.text(label, 10, ui.MUTED, midtop=(tile.centerx, tile.y + 8))
                 canvas.text(value, 20, colour, "Bold", midtop=(tile.centerx, tile.y + 26))
-            self.chart(
-                stats,
-                table.rules.start_bankroll,
-                accent,
-                pygame.Rect(MENU.x + 34, MENU.y + 276, 552, 170),
-            )
-        done = _done_button()
-        on = done.name == hovered
-        self.button(done, self._ease("menu " + done.name, on, dt), held and on)
+            if not table.simple:
+                area = pygame.Rect(MENU.x + 34, MENU.y + 276, 552, 170)
+                self.chart(stats, table.rules.start_bankroll, accent, area)
+        for button in _stats_buttons(table, confirming):
+            on = button.name == hovered
+            self.button(button, self._ease("menu " + button.name, on, dt), held and on)
 
     def chart(self, stats, start, accent, area):
         """The bankroll after each hand as a line, with its low, high and latest values named."""

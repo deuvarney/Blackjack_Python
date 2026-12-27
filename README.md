@@ -24,7 +24,7 @@ The web version can be installed as an app (the install icon in the address bar 
 
 Choose **Simple** or **Betting** at the top of the window:
 
-- **Simple:** hit or stand and try to beat the dealer. No money; wins, losses and pushes are counted until you quit.
+- **Simple:** hit or stand and try to beat the dealer. No money; wins, losses and pushes are counted and kept between sessions.
 - **Betting:** the full game, with chips and a saved bankroll.
 
 Use the mouse, or the keyboard:
@@ -68,7 +68,7 @@ Computer players follow basic strategy by their total: they hit, stand, double a
 
 ## Statistics
 
-In betting mode the game keeps a record, saved with your bankroll: hands played, won, lost and pushed, win rate, blackjacks, your biggest win, your net result, and a chart of the bankroll after each of the last 200 hands. Press **T**, or use **Statistics** in the settings. Resetting the bankroll keeps the record and shows as a jump on the chart. Simple mode keeps only its session score.
+Each mode keeps its own record, saved between sessions. In betting mode it is saved with your bankroll: hands played, won, lost and pushed, win rate, blackjacks, your biggest win, your net result, and a chart of the bankroll after each of the last 200 hands. Press **T**, or use **Statistics** in the settings. Resetting the bankroll keeps the record and shows as a jump on the chart. Simple mode's record has the counts without the money or the chart. **Clear record** on the statistics screen, pressed twice, starts the current mode's record again; it does not touch your bankroll.
 
 ## Feature flags
 

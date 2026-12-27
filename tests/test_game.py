@@ -829,3 +829,38 @@ def test_the_other_themes_are_drawn_while_the_settings_are_open():
         game.table.configure("theme", theme)
         game.update(0.05)
     assert scene.backdrop.cache_info().misses == misses  # Choosing one draws nothing new.
+
+
+def test_a_record_is_cleared_by_pressing_twice_and_only_that_mode_s():
+    game = make_game()
+    play_hands(game, 3)
+    key(game, pygame.K_t)
+    assert "clear_record" in {b.name for b in game.buttons()}
+    click(game, "clear_record")
+    assert game.table.stats.hands == 3  # Asked, not done.
+    assert next(b.label for b in game.buttons() if b.name == "clear_record").startswith("Press")
+    click(game, "clear_record")
+    assert game.table.stats.hands == 0
+    assert "clear_record" not in {b.name for b in game.buttons()}  # Nothing left to clear.
+
+
+def test_pressing_something_else_calls_off_a_clear():
+    game = make_game()
+    play_hands(game, 1)
+    key(game, pygame.K_t)
+    click(game, "clear_record")
+    click(game, "close")
+    key(game, pygame.K_t)
+    click(game, "clear_record")
+    assert game.table.stats.hands == 1
+
+
+def test_simple_mode_has_its_own_statistics_screen_without_money():
+    game = make_game()
+    click(game, "mode_simple")
+    play_hands(game, 4)
+    assert game.table.simple_stats.hands == 4
+    key(game, pygame.K_t)
+    game.update(0.1)
+    labels = [label for label, _, _ in view.statistic_tiles(game.table.record, simple=True)]
+    assert "NET RESULT" not in labels and "HANDS" in labels

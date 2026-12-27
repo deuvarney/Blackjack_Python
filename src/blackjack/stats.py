@@ -21,9 +21,10 @@ class Stats:
     net: int = 0  # Won minus lost, in cents.
     history: list[int] = field(default_factory=list)
 
-    def record(self, net, blackjack, balance):
-        """Add a finished hand. net is what it won or lost in cents, balance what is left."""
-        if not self.history:
+    def record(self, net, blackjack, balance=None):
+        """Add a finished hand. net is what it won or lost in cents, balance what is left. Simple
+        play has no money: it gives net as 1, -1 or 0 and no balance, so there is no chart."""
+        if balance is not None and not self.history:
             self.history.append(balance - net)  # Where the chart starts.
         self.hands += 1
         self.blackjacks += blackjack
@@ -35,7 +36,8 @@ class Stats:
         else:
             self.pushes += 1
         self.net += net
-        self.note_balance(balance)
+        if balance is not None:
+            self.note_balance(balance)
 
     def note_balance(self, balance):
         """Add a point to the chart, for example after the bankroll is reset."""

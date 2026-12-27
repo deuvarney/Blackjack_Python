@@ -158,6 +158,11 @@ class Game:
             self.menu = name == "settings"
         elif name == "stats":
             self.menu = "stats"
+        elif name == "clear_record":
+            if confirmed:
+                table.clear_record()
+            else:
+                self.confirm_reset = True
         elif name.startswith("set_"):
             self.configure(*name.removeprefix("set_").rsplit("_", 1))
         elif name == "reset":

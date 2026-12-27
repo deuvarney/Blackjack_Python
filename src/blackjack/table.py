@@ -47,7 +47,7 @@ class Table:
             valid = type(value) is type(allowed[0]) and value in allowed
             setattr(self, name, value if valid else DEFAULTS[name])
         self.mode = saved.get("mode") if saved.get("mode") in MODES else "betting"
-        self.score = {"win": 0, "loss": 0, "push": 0}  # Simple mode, this session.
+        self.simple_stats = Stats.from_dict(saved.get("simple_stats"))  # Simple mode's record.
         self.round = None
         self.shuffled = False  # Whether the last deal started with a shuffle.
         self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
@@ -61,6 +61,25 @@ class Table:
         if type(value) is int and value >= 0 and value % 250 == 0:
             return value
         return default
+
+    @property
+    def score(self):
+        """Simple mode's record as wins, losses and pushes."""
+        stats = self.simple_stats
+        return {"win": stats.wins, "loss": stats.losses, "push": stats.pushes}
+
+    @property
+    def record(self):
+        """The record of the mode being played."""
+        return self.simple_stats if self.simple else self.stats
+
+    def clear_record(self):
+        """Forget the record of the mode being played. The bankroll is not touched."""
+        if self.simple:
+            self.simple_stats = Stats()
+        else:
+            self.stats = Stats()
+        self.save()
 
     @property
     def simple(self):
@@ -162,7 +181,9 @@ class Table:
     def _after_move(self, round_):
         if round_.over:
             if round_.simple:
-                self.score[round_.outcome] += 1
+                natural = round_.hands[0].natural
+                step = {"win": 1, "loss": -1, "push": 0}[round_.outcome]
+                self.simple_stats.record(step, natural)
             else:
                 if self._counted is not round_:
                     self._counted = round_
@@ -178,6 +199,7 @@ class Table:
             "bet": self.bet,
             "mode": self.mode,
             "stats": self.stats.to_dict(),
+            "simple_stats": self.simple_stats.to_dict(),
         }
         data.update({name: getattr(self, name) for name in CHOICES})
         self.store.save(data)
