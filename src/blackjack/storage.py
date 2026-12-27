@@ -19,6 +19,8 @@ def _decode(text):
 class MemoryStore:
     """Keeps nothing beyond this run. Used in developer mode."""
 
+    problem = None  # What stopped the last save, or None. Every store has one.
+
     def __init__(self):
         self.data = {}
 
@@ -30,6 +32,8 @@ class MemoryStore:
 
 
 class FileStore:
+    problem = None
+
     def __init__(self, path):
         self.path = Path(path)
 
@@ -44,20 +48,36 @@ class FileStore:
         try:
             temporary.write_text(json.dumps(data), encoding="utf-8")
             os.replace(temporary, self.path)
+            self.problem = None
         except OSError as error:
+            self.problem = str(error)
             print(f"could not save: {error}", file=sys.stderr)
 
 
 class BrowserStore:
+    """The page's localStorage. It can refuse: when it is full, or when the browser keeps it
+    switched off, as some private windows do. The game then goes on without saving."""
+
+    problem = None
+
     def load(self):
         import platform
 
-        return _decode(platform.window.localStorage.getItem(KEY))
+        try:
+            return _decode(platform.window.localStorage.getItem(KEY))
+        except Exception as error:  # A JavaScript error arrives as a plain Exception.
+            self.problem = str(error)
+            return {}
 
     def save(self, data):
         import platform
 
-        platform.window.localStorage.setItem(KEY, json.dumps(data))
+        try:
+            platform.window.localStorage.setItem(KEY, json.dumps(data))
+            self.problem = None
+        except Exception as error:
+            self.problem = str(error)
+            print(f"could not save: {error}", file=sys.stderr)
 
 
 def default_store():

@@ -894,6 +894,8 @@ class View:
         canvas.suit("S", (32, 30), 22, ui.mix(accent, ui.WHITE, 0.25))
         if dev:
             canvas.text("DEV: nothing is saved", 9, ui.BAD, topleft=(logo.x, 47))
+        elif table is not None and table.save_problem:
+            canvas.text("Can't save your progress here", 10, ui.AMBER, topleft=(logo.x, 47))
         if table is not None and table.tables and table.stakes != STAKES[0].name:
             limits = STAKES_BY_NAME[table.stakes]
             words = f"{limits.name.upper()} TABLE  {money(limits.min_bet)}-{money(limits.max_bet)}"
