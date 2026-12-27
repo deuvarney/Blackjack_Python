@@ -22,19 +22,23 @@
 | Look | The shoe is shown being reshuffled | #50 |
 | Play | Statistics screen: record and bankroll chart (T) | #67 |
 | Project | Installable and playable offline in the browser | #68 |
+| Fixes | A browser that refuses to save no longer stops the game; it says so | see PR |
+| Project | Feature flags (`--flags`, `?flags=`); the browser and desktop run the same pygame-ce | see PR |
+| Play | Clear the record; a record for simple mode; reduced motion | see PR |
+| Play | Adaptive quality: lights and faces ease off when frames come late (`adaptive_quality`, off) | #51 |
+| Play | Higher-stakes tables that unlock as the bankroll grows (`high_stakes`, off) | #27 |
+| Look | More mature portraits whose heads always lean out (`portraits_v2`, on) | #40 |
 
 ## Planned
 
 | Change | Size | Issue |
 |---|---|---|
-| Higher-stakes tables that unlock as the bankroll grows | Large | #27 |
-| Improve the look of the dealer and players, including sharper art for large screens | Medium | #40 |
-| Add other card games | Large | #41 |
-| Decide whether to move to an engine with real 3D | Medium | #35 |
+| Sharper portraits for large screens | Small | #40 |
+| Add other card games ([notes](other-games-and-3d.md)) | Large | #41 |
+| Decide whether to move to an engine with real 3D ([notes](other-games-and-3d.md): stay for now) | Medium | #35 |
 | Monitor and improve performance | Medium | #48 |
 
 ## Ideas, not yet filed
 
-- Statistics: a way to clear the record; a record for simple mode.
 - Card counting practice.
 - Daily challenges from a seeded shoe.
