@@ -58,7 +58,8 @@ docs/ROADMAP.md
 - Stacked cards are listed in deal order: player, dealer up, player, dealer hole, then hits.
 - pygbag bundles everything under `src/`, so tests and tools stay outside it.
 - Build the web version with `tools/build_web.py`, not pygbag directly: it passes our page, icon and start-without-a-click option.
-- Pictures the page names (`apple-touch-icon.png`, `preview.png`) must be listed in `EXTRAS` in `tools/build_web.py`, or they 404 on the live site. A test checks. Their addresses in `page.tmpl` are absolute, for link previews, so change them if the site moves.
+- Pictures the page names (`apple-touch-icon.png`, `preview.png`, the manifest's icons) must be listed in `EXTRAS` in `tools/build_web.py`, or they 404 on the live site. A test checks. Their addresses in `page.tmpl` are absolute, for link previews, so change them if the site moves.
+- Offline play is `web/sw.js` (a template: `build_web.py` fills in `VERSION` and `SHELL_FILES`), `web/manifest.webmanifest` and the script in `page.tmpl`. The version hashes the sources, not pygbag's archive, which differs on every build. A file the page needs offline must be in `SHELL_FILES`; pygbag's runtime from `pygame-web.github.io` is kept as it loads, so change `RUNTIME_HOST` if pygbag moves its CDN. A new worker waits until the player accepts it, so a reload never ends a hand. Browser tests: offline start and the update path.
 - `web/page.tmpl` is pygbag's default page with our loading screen. Compare it with the new default when upgrading pygbag. `src/main.py` hides `#splash` once the first frame is drawn.
 - `mypy` is configured in `pyproject.toml` for the pygame-free modules only. Add a module to its `files` list when it joins them.
 - The browser runs Python 3.12: no newer syntax. Audio must be OGG.

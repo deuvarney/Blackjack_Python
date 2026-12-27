@@ -16,6 +16,10 @@ uv run python src/main.py
 
 uv fetches Python and the dependencies on the first run.
 
+### Install and play offline
+
+The web version can be installed as an app (the install icon in the address bar in Chrome and Edge, **Add to Home Screen** on a phone) and plays with no connection after one visit. It needs a connection the first time, to fetch the game and the Python runtime it runs on, and on https only: the service worker that keeps them won't start on plain http. When a new version is published the game offers it in a small notice and waits for you to accept, because reloading would end a hand in play. Your bankroll and record are stored in the browser and don't need a connection.
+
 ## Controls
 
 Choose **Simple** or **Betting** at the top of the window:

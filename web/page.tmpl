@@ -204,6 +204,7 @@ function show_infobox() {
 
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
     <noscript><style>#splash .bar { display: none; }</style></noscript>
 
     <style>
@@ -349,6 +350,95 @@ function show_infobox() {
         }
     </style>
 
+    <style>
+        /* Offered when a new version has been downloaded. It never reloads by itself. */
+        #update {
+            position: fixed;
+            left: 14px;
+            top: 72px; /* Under the title, clear of the buttons at the bottom. */
+            max-width: min(380px, calc(100vw - 28px));
+            z-index: 999999;
+            display: none;
+            align-items: center;
+            gap: 14px;
+            padding: 10px 14px 10px 18px;
+            border-radius: 14px;
+            background: #1b2230;
+            border: 1px solid #546078;
+            color: #f4f5f0;
+            font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            box-shadow: 0 8px 28px #000a;
+        }
+        #update.shown { display: flex; }
+        #update button {
+            font: inherit;
+            font-weight: 600;
+            color: #fff;
+            background: #2f6fe4;
+            border: 0;
+            border-radius: 9px;
+            padding: 7px 14px;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        #update button.later { background: none; color: #96a2b0; font-weight: normal; }
+        #update button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    </style>
+
+    <script>
+    // Offline play and installing. Ours, not pygbag's: sw.js keeps the page, the game and
+    // pygbag's runtime, so after one visit the game starts with no connection.
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+        addEventListener("load", async () => {
+            const registration = await navigator.serviceWorker.register("sw.js").catch((error) => {
+                console.warn("offline: not available", error);
+            });
+            if (!registration) return;
+            // Tell the worker what has been loaded, once the game is up, so the runtime is kept.
+            const ready = await navigator.serviceWorker.ready;
+            const keep = () => {
+                const splash = document.getElementById("splash");
+                if (splash && splash.style.display !== "none") return setTimeout(keep, 1000);
+                const urls = performance.getEntriesByType("resource").map((entry) => entry.name);
+                ready.active.postMessage({ type: "remember", urls });
+            };
+            navigator.serviceWorker.addEventListener("message", (event) => {
+                if (event.data && event.data.type === "remembered") {
+                    console.log("offline: ready (" + event.data.kept + " files kept)");
+                }
+            });
+            keep();
+            // A new version waits until the player says so: a reload would lose the hand.
+            const offer = (worker) => {
+                const bar = document.getElementById("update");
+                bar.classList.add("shown");
+                bar.querySelector(".now").onclick = () => {
+                    worker.postMessage("skip-waiting");
+                    navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
+                };
+                bar.querySelector(".later").onclick = () => bar.classList.remove("shown");
+            };
+            const watch = (worker) => {
+                if (!worker || !navigator.serviceWorker.controller) return; // The first visit.
+                if (worker.state === "installed") return offer(worker);
+                worker.addEventListener("statechange", () => {
+                    if (worker.state === "installed") offer(worker);
+                });
+            };
+            // One may already be on its way: the check starts as the page loads.
+            watch(registration.waiting);
+            watch(registration.installing);
+            registration.addEventListener("updatefound", () => watch(registration.installing));
+            // Browsers look for a new version now and then. Also look whenever the page is
+            // opened or comes back, which matters for an installed app that is never reloaded.
+            registration.update().catch(() => {});
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "visible") registration.update().catch(() => {});
+            });
+        });
+    }
+    </script>
+
     <script>
 /*
         if (navigator.serviceWorker)
@@ -394,6 +484,12 @@ width="{{cookiecutter.width}}px"
 height="{{cookiecutter.height}}px"
     oncontextmenu="event.preventDefault()" tabindex=1 hidden>
     </canvas>
+
+    <div id="update" role="status">
+        <span>A new version is ready. Update between hands, since a hand in play would be lost.</span>
+        <button class="now" type="button">Update now</button>
+        <button class="later" type="button">Later</button>
+    </div>
 
     <div id="infobox">Loading, please wait ...</div>
 
