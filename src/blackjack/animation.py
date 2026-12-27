@@ -164,6 +164,11 @@ class Animator:
             return False
         return sprite.flip_at is None or self.now >= sprite.flip_at + sprite.flip_time
 
+    def seen(self, card):
+        """Whether a card is face up and has finished turning: what a player could count."""
+        sprite = self.sprites.get(id(card))
+        return sprite is not None and sprite.face_up and self.settled(card)
+
     def at_rest(self, card):
         """Settled and not sliding to a new place, so a label beside it won't run ahead."""
         sprite = self.sprites[id(card)]

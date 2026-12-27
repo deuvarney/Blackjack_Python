@@ -42,6 +42,9 @@ FLAGS = {
         93,
         "Table rules",
     ),
+    "counting_practice": Flag(
+        True, "Show the Hi-Lo running count, or practise keeping it yourself", 94, "Card counting"
+    ),
     "how_to_play": Flag(
         True,
         "A ? button next to the settings that explains the game and its keys",

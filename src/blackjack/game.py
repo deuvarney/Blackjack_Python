@@ -6,7 +6,7 @@ import sys
 
 import pygame
 
-from . import assets, layout, storage, view
+from . import assets, counting, layout, storage, view
 from .animation import PACES, REDUCED_PACE, Animator
 from .canvas import Canvas
 from .cards import Shoe
@@ -42,6 +42,10 @@ KEYS = {
     pygame.K_c: "coach",
     pygame.K_m: "mode",
     pygame.K_t: "stats",
+    pygame.K_g: "count_check",
+    pygame.K_MINUS: "count_minus",
+    pygame.K_EQUALS: "count_plus",
+    pygame.K_PLUS: "count_plus",
     pygame.K_F1: "help",
     pygame.K_QUESTION: "help",
     pygame.K_ESCAPE: "settings",
@@ -201,8 +205,16 @@ class Game:
             name = "close"
         if name == "help" and not self.flags["how_to_play"]:
             return
+        if (
+            name
+            and name.startswith("count_")
+            and not (table.counting and table.count == "practice")
+        ):
+            return
         # The coach has a key but no button, and the statistics a key from the table.
         shortcut = name in ("coach", "stats", "help") and not self.menu
+        if name and name.startswith("count_") and not self.menu:
+            shortcut = True  # Their buttons are in the top bar; the keys work from the table.
         if not shortcut and name not in {b.name for b in self.buttons(remove) if b.enabled}:
             return
         confirmed, self.confirm_reset = self.confirm_reset, False
@@ -230,6 +242,11 @@ class Game:
                 self.menu = False
             else:
                 self.confirm_reset = True
+        elif name in ("count_minus", "count_plus"):
+            table.adjust_count(1 if name == "count_plus" else -1)
+        elif name == "count_check":
+            if not self.animator.busy:
+                table.check_count(self.running_count())
         elif name == "coach":
             self.configure("coach", CHOICES["coach"].index(not table.coach))
         elif name.startswith("mode_"):
@@ -254,6 +271,11 @@ class Game:
             table.act(Action(name))
             self.celebrate = table.round.over and table.round.outcome == "win"
         self.sync()
+
+    def running_count(self):
+        """The Hi-Lo count of the cards that have been seen: earlier rounds, and the cards of this
+        one that have landed and turned over."""
+        return counting.running_count(self.table.count_base, self.table.round, self.animator.seen)
 
     def set_flag(self, name, on):
         """Switch a feature from Settings, and keep the choice."""

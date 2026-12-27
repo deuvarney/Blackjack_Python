@@ -48,6 +48,7 @@ files = [
     "src/blackjack/flags.py",
     "src/blackjack/quality.py",
     "src/blackjack/rules.py",
+    "src/blackjack/counting.py",
     "src/blackjack/stats.py",
     "src/blackjack/cards.py",
     "src/blackjack/hand.py",

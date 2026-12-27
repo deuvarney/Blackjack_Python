@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pygame
 import pytest
 
-from blackjack import avatars, storage, themes, view
+from blackjack import avatars, counting, storage, themes, view
 from blackjack import game as game_module
 from blackjack import layout as layout_module
 from blackjack import rules as rules_module
@@ -1219,7 +1219,11 @@ def test_the_table_rules_wait_for_the_end_of_the_hand():
     game.press("deal")
     game.press("settings")
     game.press("rules")
-    assert not any(b.enabled for b in game.buttons() if b.name.startswith("set_"))
+    assert not any(
+        b.enabled
+        for b in game.buttons()
+        if b.name.startswith("set_") and not b.name.startswith("set_count_")
+    )
     game.table.configure("decks", 2)
     assert game.table.rules.decks == 6
 
@@ -1255,3 +1259,105 @@ def test_the_felt_says_what_the_dealer_does_on_soft_17():
     assert plain is not soft and plain.get_size() == soft.get_size()
     assert rules_module.dealer_line(replace(RULES, hit_soft_17=True)) == "Dealer hits soft 17"
     assert rules_module.dealer_line(RULES) == "Dealer stands on all 17s"
+
+
+def test_the_count_is_off_until_chosen_in_the_rules():
+    game = features_game()
+    assert not game.table.counting
+    click(game, "settings")
+    click(game, "rules")
+    click(game, "set_count_1")
+    assert game.table.counting and game.table.count == "show"
+
+
+def test_the_count_can_be_changed_in_the_middle_of_a_hand():
+    game = features_game(stacked=["10", "9", "5", "8"])
+    game.press("deal")
+    game.press("settings")
+    game.press("rules")
+    game.press("set_count_1")
+    assert game.table.count == "show"
+
+
+def test_the_shown_count_waits_for_the_cards_to_turn_over():
+    game = features_game(stacked=["2", "K", "3", "4"])
+    game.table.configure("count", "show")
+    assert game.running_count() == 0
+    game.press("deal")
+    game.animator.update(0.0)
+    assert game.running_count() == 0  # Nothing has landed yet.
+    game.animator.skip()
+    # 2 and 3 are low (+2), the king is -1, and the hole card is hidden.
+    assert game.running_count() == 1
+
+
+def test_the_hole_card_joins_the_count_when_it_turns_over():
+    game = features_game(stacked=["2", "K", "3", "4", "5"])
+    game.table.configure("count", "show")
+    game.press("deal")
+    game.animator.skip()
+    before = game.running_count()
+    game.press("stand")
+    game.animator.skip()
+    assert game.table.round.over
+    # The hole card (a 4, +1) turned over and the dealer drew a 5; all of it is in the count.
+    expected = sum(counting.value(card) for card in game.table.round.dealt)
+    assert game.running_count() == expected and expected != before
+
+
+def test_practice_keeps_the_players_count_and_scores_the_check():
+    game = features_game(stacked=["2", "K", "3", "4"])
+    game.table.configure("count", "practice")
+    game.press("deal")
+    game.animator.skip()
+    game.press("count_plus")
+    assert game.table.count_guess == 1
+    game.press("count_check")
+    assert game.table.last_check == (1, game.running_count())
+    assert (game.table.count_checks, game.table.count_right) == (1, 1)
+    game.press("count_minus")
+    game.press("count_check")
+    assert (game.table.count_checks, game.table.count_right) == (2, 1)
+    assert game.table.last_check[0] == 0
+
+
+def test_the_count_keys_do_nothing_without_practice():
+    game = features_game()
+    game.table.configure("count", "show")
+    game.press("count_plus")
+    game.press("count_check")
+    assert game.table.count_guess == 0 and game.table.count_checks == 0
+
+
+def test_the_count_starts_again_with_a_new_shoe():
+    game = features_game(stacked=["2", "K", "3", "4"])
+    game.table.configure("count", "show")
+    game.press("deal")
+    game.animator.skip()
+    game.press("stand")
+    game.animator.skip()
+    game.table.count_guess = 3
+    game.table.shoe.cut = len(game.table.shoe.cards)
+    game.press("deal")
+    assert game.table.count_base == 0 and game.table.count_guess == 0
+
+
+def test_the_count_choice_and_the_score_are_saved():
+    store = MemoryStore()
+    game = features_game(store)
+    game.table.configure("count", "practice")
+    game.table.count_checks, game.table.count_right = 4, 3
+    game.table.save()
+    again = features_game(store)
+    assert again.table.count == "practice"
+    assert (again.table.count_checks, again.table.count_right) == (4, 3)
+
+
+def test_the_count_is_hidden_when_the_feature_is_off():
+    game = features_game(flags="-counting_practice")
+    game.table.count = "practice"
+    assert not game.table.counting
+    assert not any(b.name.startswith("count_") for b in game.buttons())
+    game.press("settings")
+    game.press("rules")
+    assert not any(b.name.startswith("set_count_") for b in game.buttons())
