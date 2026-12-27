@@ -1,4 +1,4 @@
-"""Draw the browser tab's icon, web/icon.png.
+"""Draw the browser tab's icon, web/icon.png, and the home-screen icon, web/apple-touch-icon.png.
 
 uv run python tools/make_icon.py
 """
@@ -21,3 +21,12 @@ if __name__ == "__main__":
     pygame.draw.rect(big, (60, 224, 255), big.get_rect().inflate(-12, -12), 10, 50)
     cardart.suit_shape(big, "S", (128, 130), 170, (255, 110, 214))
     pygame.image.save(pygame.transform.smoothscale(big, (64, 64)), ROOT / "web" / "icon.png")
+
+    # iOS rounds the corners itself and shows transparency as black, so this one is a full square.
+    touch = pygame.Surface((256, 256))
+    touch.fill((30, 14, 62))
+    pygame.draw.rect(touch, (60, 224, 255), touch.get_rect().inflate(-28, -28), 10, 40)
+    cardart.suit_shape(touch, "S", (128, 130), 150, (255, 110, 214))
+    pygame.image.save(
+        pygame.transform.smoothscale(touch, (180, 180)), ROOT / "web" / "apple-touch-icon.png"
+    )

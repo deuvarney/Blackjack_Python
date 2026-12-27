@@ -189,8 +189,22 @@ function show_infobox() {
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes"/>
 
+    <!-- Ours, not pygbag's. The addresses are absolute because link previews need that. -->
+    <meta name="description" content="Play blackjack in your browser: six decks, split, double, insurance and surrender, up to four computer players and a coach that shows basic strategy. Free, no sign-up.">
+    <link rel="canonical" href="https://deuvarney.github.io/Blackjack_Python/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Blackjack">
+    <meta property="og:description" content="Blackjack with a neon table, computer players and a basic-strategy coach. Plays in the browser.">
+    <meta property="og:url" content="https://deuvarney.github.io/Blackjack_Python/">
+    <meta property="og:image" content="https://deuvarney.github.io/Blackjack_Python/preview.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="The blackjack table in neon violet and pink, with a dealer, two computer players and a hand dealt">
+    <meta name="twitter:card" content="summary_large_image">
 
     <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <noscript><style>#splash .bar { display: none; }</style></noscript>
 
     <style>
         #status {
@@ -356,6 +370,7 @@ function show_infobox() {
         </svg>
         <h1>BLACKJACK</h1>
         <div class="bar"></div>
+        <noscript><p>Blackjack runs in your browser and needs JavaScript. Turn it on and reload.</p></noscript>
     </div>
 
     <div id="transfer" align=center>
@@ -368,7 +383,7 @@ function show_infobox() {
 
 
 
-    <canvas class="emscripten" id="canvas"
+    <canvas class="emscripten" id="canvas" aria-label="Blackjack table"
 width="1px"
 height="1px"
     oncontextmenu="event.preventDefault()" tabindex=1>

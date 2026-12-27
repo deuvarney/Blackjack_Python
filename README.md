@@ -101,6 +101,8 @@ Run the **pages** workflow from the repository's Actions tab. It runs the tests,
 
 The loading screen is [web/page.tmpl](web/page.tmpl), adapted from [pygbag](https://github.com/pygame-web/pygbag)'s default page (MIT).
 
+The page's icons and link preview picture are made by `tools/make_icon.py` and `tools/make_preview.py`. Run them again if the look changes.
+
 ## Licence
 
 The code is under the [MIT licence](LICENSE). The sounds and the font keep their own licences, below.

@@ -37,8 +37,8 @@ src/blackjack/
   avatars.py         dealer's and players' portraits and moods
   game.py            input and main loop
 src/assets/          sounds and font with their licences, rendered portraits
-tools/               build_web.py, make_icon.py, render_avatars.py (`--group art`)
-web/                 the page pygbag fills in (loading screen) and the tab icon
+tools/               build_web.py, make_icon.py, make_preview.py (`--group web`), render_avatars.py (`--group art`)
+web/                 the page pygbag fills in (loading screen), the icons and the link preview picture
 tests/               tests/web/ holds the browser smoke test
 docs/ROADMAP.md
 ```
@@ -57,6 +57,7 @@ docs/ROADMAP.md
 - Stacked cards are listed in deal order: player, dealer up, player, dealer hole, then hits.
 - pygbag bundles everything under `src/`, so tests and tools stay outside it.
 - Build the web version with `tools/build_web.py`, not pygbag directly: it passes our page, icon and start-without-a-click option.
+- Pictures the page names (`apple-touch-icon.png`, `preview.png`) must be listed in `EXTRAS` in `tools/build_web.py`, or they 404 on the live site. A test checks. Their addresses in `page.tmpl` are absolute, for link previews, so change them if the site moves.
 - `web/page.tmpl` is pygbag's default page with our loading screen. Compare it with the new default when upgrading pygbag. `src/main.py` hides `#splash` once the first frame is drawn.
 - `mypy` is configured in `pyproject.toml` for the pygame-free modules only. Add a module to its `files` list when it joins them.
 - The browser runs Python 3.12: no newer syntax. Audio must be OGG.
