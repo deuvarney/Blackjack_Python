@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 import pygame
 
-from . import avatars, cardart, lights, scene, ui
+from . import avatars, cardart, counting, lights, scene, ui
 from . import layout as layout_module
 from .flags import FLAGS
 from .hand import Hand
@@ -167,9 +167,16 @@ def _top_bar(table):
         for mode, x in (("simple", 764), ("betting", 858))
     ]
     gear = Button("settings", pygame.Rect(968, 14, 40, 34), "", SLATE, kind="gear")
-    if not table.flags["how_to_play"]:
-        return modes + [gear]
-    return modes + [gear, Button("help", pygame.Rect(716, 14, 40, 34), "?", SLATE, kind="icon")]
+    found = modes + [gear]
+    if table.flags["how_to_play"]:
+        found.append(Button("help", pygame.Rect(716, 14, 40, 34), "?", SLATE, kind="icon"))
+    if table.counting and table.count == "practice":
+        found += [
+            Button("count_minus", pygame.Rect(322, 16, 32, 32), "-", SLATE, kind="icon", key=""),
+            Button("count_plus", pygame.Rect(404, 16, 32, 32), "+", SLATE, kind="icon", key=""),
+            Button("count_check", pygame.Rect(446, 16, 72, 32), "Check", DEAL_BLUE, key=""),
+        ]
+    return found
 
 
 def _menu_buttons(table, confirming):
@@ -221,12 +228,17 @@ RULE_ROWS = (
     ("soft17", "Dealer on soft 17", ("Stands", "Hits")),
     ("surrender", "Surrender", ("Allowed", "No")),
 )
+COUNT_ROW = ("count", "Card counting", ("Off", "Show", "Practice"))
+
+
+def rule_rows(table):
+    return (*RULE_ROWS, COUNT_ROW) if table.flags["counting_practice"] else RULE_ROWS
 
 
 def _rule_buttons(table):
     """Segments for each rule. They change between hands, because a new shoe is shuffled."""
     found = []
-    for row, (setting, _, labels) in enumerate(RULE_ROWS):
+    for row, (setting, _, labels) in enumerate(rule_rows(table)):
         width = 64 if setting == "decks" else 100
         for index, label in enumerate(labels):
             chosen = getattr(table, setting) == CHOICES[setting][index]
@@ -239,7 +251,7 @@ def _rule_buttons(table):
                     rect,
                     label,
                     DEAL_BLUE,
-                    not chosen and table.between_hands,
+                    not chosen and (table.between_hands or setting == "count"),
                     "segment",
                     selected=chosen,
                 )
@@ -466,7 +478,7 @@ HELP = (
         "KEYS",
         "H hit, S stand, D double, P split, R surrender, Y or N for insurance, 1 2 3 chips, "
         "Enter or Space deal, Backspace clear, M mode, C coach, T statistics, F full screen, "
-        "? this page, Esc settings.",
+        "? this page, Esc settings. Counting practice: + and - set your count, G checks it.",
     ),
     (
         "THE COACH",
@@ -700,7 +712,12 @@ class View:
             self.lights.shower(canvas)
         if news:
             self.announce(news)
-        self.top_bar(table.theme, note, dev, table)
+        count = None
+        if table.counting:
+            running = counting.running_count(table.count_base, table.round, animator.seen)
+            left = len(table.shoe.cards) + animator.waiting
+            count = (running, counting.true_count(running, left), left)
+        self.top_bar(table.theme, note, dev, table, count)
         self.money(table, busy)
         # While the dealer plays out, show the finished hand's buttons, all greyed.
         waiting = busy and table.round is not None and table.round.over
@@ -785,19 +802,20 @@ class View:
         canvas.blit(dim, (0, 0))
         canvas.shadow(MENU.move(0, 10), 24, 170, 22)
         canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
-        canvas.text("TABLE RULES", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
+        canvas.text("RULES", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
         words = (
-            "Between hands. A new shoe is shuffled when the decks change."
+            "Rules change between hands. A new shoe is shuffled when the decks change."
             if table.between_hands
             else "Finish the hand to change the rules."
         )
         canvas.text(words, 12, ui.MUTED, midtop=(MENU.centerx, MENU.y + 54))
         choices = _rule_buttons(table)
-        for row, (_, label, _) in enumerate(RULE_ROWS):
+        rows = rule_rows(table)
+        for row, (_, label, _) in enumerate(rows):
             canvas.text(
                 label, 15, (206, 214, 228), midleft=(MENU.x + 34, MENU.y + 104 + 62 * row + 18)
             )
-        for setting, _, _ in RULE_ROWS:
+        for setting, _, _ in rows:
             options = [b.rect for b in choices if b.name.startswith(f"set_{setting}_")]
             track = options[0].unionall(options[1:]).inflate(6, 6)
             canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
@@ -807,7 +825,12 @@ class View:
             "whatever you choose."
         )
         for line, text in enumerate(wrap(notes, 80 if COMPACT else 64)):
-            canvas.text(text, 12, ui.MUTED, topleft=(MENU.x + 34, MENU.y + 312 + 17 * line))
+            canvas.text(
+                text,
+                12,
+                ui.MUTED,
+                topleft=(MENU.x + 34, MENU.y + 104 + 62 * len(rows) + 16 + 17 * line),
+            )
         for button in choices:
             on = button.name == hovered
             self.button(button, self._ease("menu " + button.name, on, dt), held and on)
@@ -1209,7 +1232,37 @@ class View:
 
     # The controls
 
-    def top_bar(self, theme, note, dev, table=None):
+    def count_pill(self, table, count):
+        """The Hi-Lo count: shown, or left for the player to keep and check."""
+        canvas = self.canvas
+        running, true, left = count
+        practice = table.count == "practice"
+        pill = pygame.Rect(232, 12, 474 if practice else 306, 40)
+        canvas.panel(pill, 20, (10, 13, 20), (18, 23, 33), (62, 74, 94))
+        if practice:
+            canvas.text("YOUR", 9, ui.MUTED, "Bold", midleft=(248, 25))
+            canvas.text("COUNT", 9, ui.MUTED, "Bold", midleft=(248, 38))
+            canvas.text(counting.signed(table.count_guess), 20, ui.WHITE, "Bold", center=(379, 32))
+            if table.last_check:
+                guess, actual = table.last_check
+                if guess == actual:
+                    canvas.text("Right!", 16, ui.GOOD, "Bold", midleft=(532, 25))
+                else:
+                    words = f"Was {counting.signed(actual)}"
+                    canvas.text(words, 16, ui.BAD, "Bold", midleft=(532, 25))
+            if table.count_checks:
+                score = f"{table.count_right} of {table.count_checks} right"
+                canvas.text(score, 10, ui.MUTED, midleft=(532, 42))
+            return
+        for x, label, value in (
+            (250, "RUNNING", counting.signed(running)),
+            (350, "TRUE", f"{true:+.1f}" if true else "0.0"),
+            (440, "DECKS LEFT", f"{left / 52:.1f}"),
+        ):
+            canvas.text(label, 9, ui.MUTED, "Bold", topleft=(x, 16))
+            canvas.text(value, 18, ui.WHITE, "Bold", topleft=(x, 27))
+
+    def top_bar(self, theme, note, dev, table=None, count=None):
         canvas = self.canvas
         accent = THEMES[theme].accent
         pulse = 1.0 if self.calm else 0.75 + 0.25 * math.sin(self.time * 1.6)
@@ -1227,6 +1280,8 @@ class View:
             canvas.text(words, 10, ui.GOLD, "Bold", topleft=(logo.x, 60))
         if note:
             canvas.text(note, 13, ui.AMBER, midleft=(24, 84))
+        if count is not None:
+            self.count_pill(table, count)
         track = pygame.Rect(761, 11, 194, 40)
         canvas.panel(track, 20, (10, 13, 20), (18, 23, 33), (62, 74, 94))
 

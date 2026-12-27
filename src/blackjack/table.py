@@ -3,6 +3,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
+from . import counting
 from .cards import Shoe
 from .flags import Flags
 from .round import Result, Round
@@ -24,6 +25,7 @@ CHOICES = {
     "decks": (1, 2, 4, 6, 8),
     "soft17": ("stand", "hit"),
     "surrender": (True, False),
+    "count": ("off", "show", "practice"),
 }
 DEFAULTS = {
     "coach": False,
@@ -37,6 +39,7 @@ DEFAULTS = {
     "decks": 6,
     "soft17": "stand",
     "surrender": True,
+    "count": "off",
 }
 
 
@@ -53,6 +56,7 @@ class Table:
     decks: int
     soft17: str
     surrender: bool
+    count: str
     round: Round | None
 
     def __init__(self, shoe, store, rules=RULES, tables=False, flags=None):
@@ -78,6 +82,11 @@ class Table:
             else {}
         )
         self.help_seen = saved.get("help_seen") is True  # Opened the how-to-play once.
+        self.count_base = 0  # The Hi-Lo count of the rounds since the last shuffle.
+        self.count_guess = 0  # The player's own count, in practice.
+        self.count_checks = self._amount_of(saved.get("count_checks"))
+        self.count_right = min(self._amount_of(saved.get("count_right")), self.count_checks)
+        self.last_check = None  # (guess, actual) of the last check, until something changes.
         self.round = None
         self.shuffled = False  # Whether the last deal started with a shuffle.
         self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
@@ -86,6 +95,34 @@ class Table:
         self.set_rules()
         self._seat_at_stakes(self.stakes)
         self._fit_bet()
+
+    @staticmethod
+    def _amount_of(value):
+        return value if type(value) is int and value >= 0 else 0
+
+    @property
+    def counting(self):
+        """Whether the count is on the screen at all, in either way."""
+        return self.flags["counting_practice"] and self.count != "off"
+
+    def _retire_round(self):
+        """Put the round away. Its cards have left the shoe, so they stay in the count."""
+        if self.round is not None:
+            self.count_base += sum(counting.value(card) for card in self.round.dealt)
+        self.round = None
+
+    def adjust_count(self, step):
+        """The player's own count, in practice."""
+        self.count_guess += step
+        self.last_check = None
+
+    def check_count(self, actual):
+        """Compare the player's count with the real one, and keep the score."""
+        self.count_checks += 1
+        self.count_right += self.count_guess == actual
+        self.last_check = (self.count_guess, actual)
+        self.save()
+        return self.count_guess == actual
 
     @staticmethod
     def _amount(value, default):
@@ -106,6 +143,7 @@ class Table:
         )
         if self.shoe.size != 52 * self.base_rules.decks:
             self.shoe = Shoe(self.shoe.rng, self.base_rules.decks, self.base_rules.penetration)
+            self.count_base = self.count_guess = 0
 
     def unlocked(self, name):
         """Whether the table is open: the lowest always, the others once the bankroll has been
@@ -156,7 +194,7 @@ class Table:
         ):
             self._seat_at_stakes(name)
             self.bet = self.rules.min_bet
-            self.round = None
+            self._retire_round()
             self.save()
 
     @property
@@ -219,15 +257,15 @@ class Table:
         if name in ("decks", "soft17", "surrender"):
             if not (self.between_hands and self.flags["rule_options"]):
                 return  # Not in the middle of a hand, and only with the feature.
+            self._retire_round()  # Before a new shoe starts the count again.
             setattr(self, name, value)
             self.set_rules()
             self._seat_at_stakes(self.stakes)
-            self.round = None
             self.save()
             return
         setattr(self, name, value)
         if name == "bots" and self.between_hands:
-            self.round = None
+            self._retire_round()
         self.save()
 
     def reset_bankroll(self):
@@ -238,7 +276,7 @@ class Table:
         self.balance = self.base_rules.start_bankroll
         self._seat_at_stakes("Low")
         self.bet = self.rules.min_bet
-        self.round = None
+        self._retire_round()
         if self.stats.hands:  # The chart shows the jump back up.
             self.stats.note_balance(self.balance)
         self.save()
@@ -276,10 +314,13 @@ class Table:
     def deal(self):
         if not self.can_deal():
             return False
+        self._retire_round()
         self.shuffled = self.shoe.needs_shuffle
         if self.shuffled:
             self.shuffled_from = len(self.shoe.cards)
             self.shoe.shuffle()
+            self.count_base = self.count_guess = 0  # A new shoe starts again from nothing.
+        self.last_check = None
         if self.simple:
             nothing = SimpleNamespace(balance=0)
             self.round = Round(self.shoe, 0, nothing, self.rules, True, self.bots)
@@ -298,7 +339,7 @@ class Table:
         if self.broke:
             self.balance = self.rules.start_bankroll
             self.bet = self.rules.min_bet
-            self.round = None
+            self._retire_round()
             self.save()
 
     def _after_move(self, round_):
@@ -328,6 +369,8 @@ class Table:
             "simple_stats": self.simple_stats.to_dict(),
             "flags": self.chosen_flags,
             "help_seen": self.help_seen,
+            "count_checks": self.count_checks,
+            "count_right": self.count_right,
         }
         data.update({name: getattr(self, name) for name in CHOICES})
         self.store.save(data)
