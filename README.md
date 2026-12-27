@@ -57,6 +57,7 @@ The gear at the top right opens them. They are saved between sessions.
 - **Computer players:** none to four (two to begin with). They take effect from the next deal.
 - **Card speed:** slow, normal or fast.
 - **Theme:** Neon (to begin with), Classic, Royale or Aurora.
+- **Motion:** full or reduced. Reduced puts cards down almost at once, turns off the light show, dust and confetti and the pulsing of lights, and keeps faces from fidgeting (they still react to the hand). In the browser it starts reduced if your system asks for less motion, until you choose.
 - **Light show:** the bulbs round the rail, lamps over the felt, drifting dust and confetti on a win. On or off.
 - **Sound** and **Coach:** on or off.
 - **Statistics:** opens your record (see below).

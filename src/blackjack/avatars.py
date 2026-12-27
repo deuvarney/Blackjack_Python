@@ -101,24 +101,27 @@ class Mood:
         self.lean_until = 0.0
         self.reaction = None
 
-    def update(self, now, mood=None, look=None):
-        """The pose at this moment. mood and look override the idle expression and gaze."""
+    def update(self, now, mood=None, look=None, calm=False):
+        """The pose at this moment. mood and look override the idle expression and gaze. calm
+        stops the fidgeting: no drifting, breathing, blinking, idle faces or leaning in. Faces
+        still answer what happens at the table."""
         if now >= self.change_at:
             self.expression = self.rng.choice(self.idle)
             self.gaze = self.rng.choice((-1, 0, 0, 1))
             self.change_at = now + self.rng.uniform(1.8, 4.5)
         if now >= self.blink_at + 0.25:
             self.blink_at = now + self.rng.uniform(1.5, 4.5)
-        target = {**NEUTRAL, **EXPRESSIONS[mood or self.expression]}
-        gaze = self.gaze if look is None else look
-        drift = now * 0.55 + self.phase
+        idle = "neutral" if calm else self.expression
+        target = {**NEUTRAL, **EXPRESSIONS[mood or idle]}
+        gaze = 0 if calm and look is None else self.gaze if look is None else look
+        drift = 0.0 if calm else now * 0.55 + self.phase
         target["gaze"] = float(gaze)
-        target["yaw"] = gaze * 0.75 + 0.3 * math.sin(drift)
-        target["tilt"] = 1.8 * math.sin(drift * 1.3 + 1.0)
+        target["yaw"] = gaze * 0.75 + (0.0 if calm else 0.3 * math.sin(drift))
+        target["tilt"] = 0.0 if calm else 1.8 * math.sin(drift * 1.3 + 1.0)
         if mood != self.reaction and mood in EXCITED:
             self.lean_until = now + LEAN_FOR
         self.reaction = mood
-        if now >= self.lean_at:
+        if now >= self.lean_at and not calm:
             self.lean_until = now + LEAN_FOR
             self.lean_at = now + self.rng.uniform(*LEAN_EVERY)
         target["pop"] = 1.0 if now < self.lean_until else 0.0
@@ -130,8 +133,8 @@ class Mood:
             self._follow(target, passed)
         return {
             **self.pose,
-            "blink": blink_amount(now - self.blink_at),
-            "breath": math.sin(now * 1.6 + self.phase),
+            "blink": 0.0 if calm else blink_amount(now - self.blink_at),
+            "breath": 0.0 if calm else math.sin(now * 1.6 + self.phase),
         }
 
     def _follow(self, target, passed):

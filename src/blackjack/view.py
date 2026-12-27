@@ -45,10 +45,11 @@ MENU_ROWS = (
     ("speed", "Card speed", ("Slow", "Normal", "Fast")),
     ("theme", "Theme", tuple(theme.label for theme in THEMES.values())),
     ("lights", "Light show", ("On", "Off")),
+    ("motion", "Motion", ("Full", "Reduced")),
     ("sound", "Sound", ("On", "Off")),
     ("coach", "Coach", ("Off", "On")),
 )
-MENU_TOP, MENU_GAP = 196, 52
+MENU_TOP, MENU_GAP = 190, 46
 
 
 class Button(NamedTuple):
@@ -397,6 +398,7 @@ class View:
     def __init__(self, canvas):
         self.canvas = canvas
         self.time = 0.0
+        self.calm = False  # Reduced motion: no pulsing, drifting or fidgeting.
         self.face_time = {}  # Each face's own clock: it ticks at FACE_RATE, not every frame.
         self.face_due = {}
         self.warmed, self.warm_wait, self.warmed_scale = set(), 0.0, None  # Rooms already drawn.
@@ -433,6 +435,7 @@ class View:
     ):
         """advice is the button the coach suggests, note its last correction."""
         self.time += dt
+        self.calm = table.calm
         busy = animator.busy
         shuffling = animator.shuffling()
         news = (
@@ -446,12 +449,12 @@ class View:
         canvas = self.canvas
         canvas.blit(scene.backdrop(SIZE, table.theme, canvas.scale), (0, 0))
         self.dealer(table, animator)
-        self.lights.rail(canvas, table.theme, table.lights)
+        self.lights.rail(canvas, table.theme, table.light_show)
         # The printed rules make way for an announcement in the same place.
         if news is None or news.y >= PLAYER_Y:
             lettering = scene.printed_rules(table.mode, table.theme, canvas.scale)
             canvas.blit(lettering, scene.LETTERING.topleft)
-        if table.lights:
+        if table.light_show:
             self.lights.felt(canvas, table.theme)
         back = cardart.back(canvas.scale)
         on_table = len(table.round.dealt) if table.round else 0
@@ -473,10 +476,10 @@ class View:
             self.cards(table.round, animator, None if menu else mouse, dt)
             self.badges(table, animator)
         self.computer_players(table, animator)
-        if table.lights:
+        if table.light_show:
             self.lights.air(canvas, table.theme)
         self.cheer(table, busy)
-        if table.lights:
+        if table.light_show:
             self.lights.shower(canvas)
         if news:
             self.announce(news)
@@ -512,7 +515,7 @@ class View:
         if busy or round_ is None or not round_.over or round_ is self.cheered:
             return
         self.cheered = round_
-        if not table.lights:
+        if not table.light_show:
             return
         if round_.outcome == "win":
             blackjack = any(hand.result is Result.BLACKJACK for hand in round_.hands)
@@ -647,7 +650,7 @@ class View:
                 expression = "surprised" if round_.dealer.bust else "neutral"
             elif round_.outcome == "push":
                 expression = "neutral"
-        pose = self.dealer_mood.update(self.face_clock("dealer"), expression, look)
+        pose = self.dealer_mood.update(self.face_clock("dealer"), expression, look, self.calm)
         # The table hides everything below the edge of the rail.
         self.canvas.clip((0, 0, SIZE[0], scene.RAIL.top + 3))
         avatars.draw_dealer(self.canvas, MIDDLE, scene.RAIL.top + 9, pose)
@@ -671,7 +674,7 @@ class View:
                     status = [(outcome, 12, ring), *total_spans(hand, 20, 10)[-1:]]
                     if status[-1][0] == "BLACKJACK":
                         status = [status[-1]]
-            pose = mood.update(self.face_clock(seat), expression)
+            pose = mood.update(self.face_clock(seat), expression, calm=self.calm)
             avatars.draw(self.canvas, persona, centre, pose, ring)
             lines = [[(persona.name, 13, ui.WHITE)]]
             if status:
@@ -859,7 +862,7 @@ class View:
     def top_bar(self, theme, note, dev):
         canvas = self.canvas
         accent = THEMES[theme].accent
-        pulse = 0.75 + 0.25 * math.sin(self.time * 1.6)
+        pulse = 1.0 if self.calm else 0.75 + 0.25 * math.sin(self.time * 1.6)
         halo = tuple(c // 8 * 8 for c in ui.mix(ui.BLACK, accent, 0.34 * pulse))
         lights.add(canvas, (124, 32), 260, 80, halo)
         logo = canvas.text("BLACKJACK", 24, ui.WHITE, "Bold", shadow=True, midleft=(52, 31))
@@ -892,7 +895,7 @@ class View:
 
     def glow(self, rect):
         canvas = self.canvas
-        pulse = 0.5 + 0.5 * math.sin(self.time * 4)
+        pulse = 1.0 if self.calm else 0.5 + 0.5 * math.sin(self.time * 4)
         for spread, alpha in ((8, 40), (4, 90), (0, 255)):
             area = rect.inflate(spread, spread)
             ring = pygame.Surface(canvas.box(area).size, pygame.SRCALPHA)

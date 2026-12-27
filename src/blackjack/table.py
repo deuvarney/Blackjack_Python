@@ -16,6 +16,7 @@ CHOICES = {
     "speed": ("slow", "normal", "fast"),
     "theme": tuple(THEMES),
     "lights": (True, False),
+    "motion": ("full", "reduced"),
 }
 DEFAULTS = {
     "coach": False,
@@ -24,6 +25,7 @@ DEFAULTS = {
     "speed": "normal",
     "theme": "neon",
     "lights": True,
+    "motion": "full",
 }
 
 
@@ -35,6 +37,7 @@ class Table:
     speed: str
     theme: str
     lights: bool
+    motion: str
     round: Round | None
 
     def __init__(self, shoe, store, rules=RULES):
@@ -80,6 +83,15 @@ class Table:
         else:
             self.stats = Stats()
         self.save()
+
+    @property
+    def light_show(self):
+        """The lights, dust and confetti: on unless they or all motion are switched off."""
+        return self.lights and self.motion == "full"
+
+    @property
+    def calm(self):
+        return self.motion == "reduced"
 
     @property
     def simple(self):

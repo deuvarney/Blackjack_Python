@@ -10,6 +10,7 @@ THINK = 0.3  # A computer player's pause before taking another card.
 SHUFFLE = 1.5  # The discards riffling back into the shoe, before the first card is dealt.
 FLIP_FROM = 0.8  # A face-up card starts turning this far into its flight.
 PACES = {"slow": 1.6, "normal": 1.0, "fast": 0.5}
+REDUCED_PACE = 0.04  # Reduced motion: cards land almost at once. Not 0, which no sprite can take.
 
 
 class Look(NamedTuple):
