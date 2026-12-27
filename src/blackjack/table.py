@@ -1,9 +1,10 @@
 """What lasts across rounds: the mode, the shoe, the bankroll and the bet."""
 
 from dataclasses import replace
+from datetime import date
 from types import SimpleNamespace
 
-from . import counting
+from . import counting, daily
 from .cards import Shoe
 from .flags import Flags
 from .round import Result, Round
@@ -59,13 +60,16 @@ class Table:
     count: str
     round: Round | None
 
-    def __init__(self, shoe, store, rules=RULES, tables=False, flags=None):
+    def __init__(self, shoe, store, rules=RULES, tables=False, flags=None, today=date.today):
         """tables switches on the higher-stakes tables (the high_stakes flag). flags is what the
-        Features screen shows and changes."""
+        Features screen shows and changes. today says what day it is, for the daily challenge."""
         self.flags = flags or Flags()
+        self.today = today
+        self.daily: daily.Daily | None = None  # The challenge being played, if any.
         self.shoe, self.store, self.rules, self.base_rules = shoe, store, rules, rules
         self.tables = tables
         saved = store.load()
+        self.daily_scores = daily.clean(saved.get("daily_scores"))  # ISO date -> final bankroll.
         self.balance = self._amount(saved.get("balance"), rules.start_bankroll)
         self.bet = self._amount(saved.get("bet"), rules.min_bet)
         for name, allowed in CHOICES.items():
@@ -99,6 +103,60 @@ class Table:
     @staticmethod
     def _amount_of(value):
         return value if type(value) is int and value >= 0 else 0
+
+    # The daily challenge: the player's own table is put aside and comes back afterwards.
+
+    def start_daily(self):
+        """Begin today's challenge, between hands: a fresh bankroll, the standard rules and no
+        computer players, on the day's shoe."""
+        if not self.flags["daily_challenge"] or self.daily or not self.between_hands:
+            return False
+        day = self.today()
+        own = {
+            name: getattr(self, name)
+            for name in (
+                "balance",
+                "bet",
+                "mode",
+                "bots",
+                "stakes",
+                "shoe",
+                "rules",
+                "base_rules",
+                "count_base",
+                "count_guess",
+            )
+        }
+        self.daily = daily.Daily(day, day.isoformat() not in self.daily_scores, own)
+        self.mode, self.bots, self.round, self.shuffled = "betting", 0, None, False
+        self.balance, self.base_rules = daily.BANKROLL, RULES
+        self.shoe = Shoe(daily.shoe_rng(day), RULES.decks, RULES.penetration)
+        self.count_base = self.count_guess = 0
+        self.last_check = None
+        self._seat_at_stakes("Low")
+        self.bet = self.rules.min_bet
+        return True
+
+    def leave_daily(self):
+        """Back to the player's own table, whether or not the challenge was finished."""
+        if self.daily is None or not self.between_hands:
+            return False
+        for name, value in self.daily.own.items():
+            setattr(self, name, value)
+        self.daily, self.round, self.shuffled, self.last_check = None, None, False, None
+        self.save()
+        return True
+
+    def _daily_hand_done(self):
+        run = self.daily
+        run.hands += 1
+        if run.hands >= daily.HANDS or self.balance < self.rules.min_bet:
+            run.finished, run.final = True, self.balance
+            if run.first:
+                self.daily_scores = daily.clean(
+                    {**self.daily_scores, run.day.isoformat(): run.final}
+                )
+            self.save()
 
     @property
     def counting(self):
@@ -178,6 +236,8 @@ class Table:
 
     def refresh_stakes(self):
         """The tables or the rule options were switched on or off: sit at a table that is open."""
+        if self.daily:
+            return  # The challenge has its own table; the player's is looked at again afterwards.
         self.set_rules()
         self._seat_at_stakes(self.stakes)
         self._fit_bet()
@@ -189,6 +249,7 @@ class Table:
             and name != self.stakes
             and self.between_hands
             and not self.simple
+            and not self.daily
             and self.unlocked(name)
             and self.balance >= STAKES_BY_NAME[name].min_bet
         ):
@@ -240,11 +301,13 @@ class Table:
 
     @property
     def broke(self):
-        return not self.simple and self.between_hands and self.balance < self.rules.min_bet
+        if self.simple or self.daily:  # The challenge ends when the money does.
+            return False
+        return self.between_hands and self.balance < self.rules.min_bet
 
     def set_mode(self, mode):
         """Switch between simple play and betting. Only between hands."""
-        if mode in MODES and mode != self.mode and self.between_hands:
+        if mode in MODES and mode != self.mode and self.between_hands and not self.daily:
             self.mode, self.round, self.shuffled = mode, None, False
             self.save()
 
@@ -254,6 +317,8 @@ class Table:
             return
         if name == "stakes":
             return self.set_stakes(value)
+        if self.daily and name in ("bots", "decks", "soft17", "surrender"):
+            return  # The challenge is played the same way by everyone.
         if name in ("decks", "soft17", "surrender"):
             if not (self.between_hands and self.flags["rule_options"]):
                 return  # Not in the middle of a hand, and only with the feature.
@@ -269,7 +334,7 @@ class Table:
         self.save()
 
     def reset_bankroll(self):
-        if self.between_hands:
+        if self.between_hands and not self.daily:
             self._restart()
 
     def _restart(self):
@@ -307,7 +372,7 @@ class Table:
             self.bet = 0
 
     def can_deal(self):
-        if not self.between_hands:
+        if not self.between_hands or (self.daily and self.daily.finished):
             return False
         return self.simple or self.rules.min_bet <= self.bet <= self.balance
 
@@ -343,7 +408,13 @@ class Table:
             self.save()
 
     def _after_move(self, round_):
-        if round_.over:
+        if round_.over and self.daily:
+            if self._counted is not round_:
+                self._counted = round_
+                self._daily_hand_done()
+            self._seat_at_stakes(self.stakes)
+            self._fit_bet()
+        elif round_.over:
             if round_.simple:
                 natural = round_.hands[0].natural
                 step = {"win": 1, "loss": -1, "push": 0}[round_.outcome]
@@ -360,11 +431,13 @@ class Table:
         self.save()
 
     def save(self):
+        own = self.daily.own if self.daily else {}  # What is kept is the player's own table.
         data = {
-            "balance": self.balance,
-            "bet": self.bet,
-            "mode": self.mode,
+            "balance": own.get("balance", self.balance),
+            "bet": own.get("bet", self.bet),
+            "mode": own.get("mode", self.mode),
             "best": self.best,
+            "daily_scores": self.daily_scores,
             "stats": self.stats.to_dict(),
             "simple_stats": self.simple_stats.to_dict(),
             "flags": self.chosen_flags,
@@ -373,4 +446,6 @@ class Table:
             "count_right": self.count_right,
         }
         data.update({name: getattr(self, name) for name in CHOICES})
+        for name in ("bots", "stakes"):
+            data[name] = own.get(name, data[name])
         self.store.save(data)

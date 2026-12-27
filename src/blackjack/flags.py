@@ -45,6 +45,12 @@ FLAGS = {
     "counting_practice": Flag(
         True, "Show the Hi-Lo running count, or practise keeping it yourself", 94, "Card counting"
     ),
+    "daily_challenge": Flag(
+        True,
+        "A daily challenge: twenty hands on a shoe shuffled the same for everyone",
+        95,
+        "Daily challenge",
+    ),
     "how_to_play": Flag(
         True,
         "A ? button next to the settings that explains the game and its keys",
