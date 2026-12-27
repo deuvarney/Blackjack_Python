@@ -49,6 +49,7 @@ class Table:
         self.score = {"win": 0, "loss": 0, "push": 0}  # Simple mode, this session.
         self.round = None
         self.shuffled = False  # Whether the last deal started with a shuffle.
+        self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
         self._fit_bet()
 
     @staticmethod
@@ -127,6 +128,7 @@ class Table:
             return False
         self.shuffled = self.shoe.needs_shuffle
         if self.shuffled:
+            self.shuffled_from = len(self.shoe.cards)
             self.shoe.shuffle()
         if self.simple:
             nothing = SimpleNamespace(balance=0)

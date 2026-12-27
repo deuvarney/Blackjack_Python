@@ -214,7 +214,7 @@ class Game:
 
     def sync(self):
         round_ = self.table.round
-        self.animator.sync(round_, view.layout(round_) if round_ else [])
+        self.animator.sync(round_, view.layout(round_) if round_ else [], self.table.shuffled)
 
     def advice(self):
         round_ = self.table.round

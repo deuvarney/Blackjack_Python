@@ -7,6 +7,7 @@ from typing import NamedTuple
 # Seconds at normal speed. The turn is slow enough to watch.
 DEAL, FLIP, SLIDE = 0.34, 0.6, 0.25
 THINK = 0.3  # A computer player's pause before taking another card.
+SHUFFLE = 1.5  # The discards riffling back into the shoe, before the first card is dealt.
 FLIP_FROM = 0.8  # A face-up card starts turning this far into its flight.
 PACES = {"slow": 1.6, "normal": 1.0, "fast": 0.5}
 
@@ -63,6 +64,7 @@ class Animator:
         self.round = None
         self.sprites = {}
         self.deals = []  # Start times of cards not yet heard.
+        self.shuffle_at, self.shuffle_for = 0.0, 0.0
 
     @property
     def busy(self):
@@ -73,12 +75,24 @@ class Animator:
         """Cards the round has dealt that have not left the shoe yet, as seen."""
         return sum(s.dealing and self.now < s.start for s in self.sprites.values())
 
-    def sync(self, round_, placed):
+    def shuffling(self):
+        """How far the shuffle has got, 0 to 1, or None when the shoe is not being shuffled."""
+        if not self.shuffle_for:
+            return None
+        done = (self.now - self.shuffle_at) / self.shuffle_for
+        return done if 0 <= done < 1 else None
+
+    def sync(self, round_, placed, shuffled=False):
         """Queue whatever changed. placed is (card, position, face up, scale, angle) for every
-        card; the angle may be left off."""
+        card; the angle may be left off. shuffled says the shoe was shuffled for a new round,
+        which then waits for the shuffle before the first card leaves it."""
         if round_ is not self.round:
             self.round, self.sprites, self.deals = round_, {}, []
             self.busy_until = self.next_start = self.now
+            self.shuffle_at, self.shuffle_for = self.now, 0.0
+            if shuffled and round_ is not None:
+                self.shuffle_for = SHUFFLE * self.pace
+                self.busy_until = self.next_start = self.now + self.shuffle_for
         if round_ is None:
             return
         targets = {

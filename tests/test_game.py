@@ -566,6 +566,79 @@ def test_the_web_canvas_follows_the_page(monkeypatch, page, ratio, expected):
     assert game_module._browser_size() == expected
 
 
+def near_the_cut(game):
+    """Leave the shoe past the cut card, so the next deal shuffles it."""
+    game.table.shoe.cards = game.table.shoe.cards[:60]
+    assert game.table.shoe.needs_shuffle
+
+
+def test_a_reshuffle_is_shown_before_the_first_card_is_dealt():
+    game = make_game("10", "9", "5", "8")
+    near_the_cut(game)
+    game.press("deal")
+    animator = game.animator
+    assert game.table.shuffled and game.table.shuffled_from == 60
+    assert animator.shuffling() == 0 and animator.busy
+    cards = game.table.round.dealt
+    game.update(0.05)
+    assert all(animator.look(card) is None for card in cards)  # Nothing is dealt yet.
+    game.update(animator.shuffle_for)
+    assert animator.shuffling() is None
+    game.update(0.05)
+    assert animator.look(cards[0]) is not None
+
+
+def test_the_shoe_count_climbs_and_the_discards_fall_while_shuffling():
+    game = make_game("10", "9", "5", "8")
+    near_the_cut(game)
+    game.press("deal")
+    shoe_counts = []
+    original = scene_shoe = game_module.view.scene.shoe
+
+    def record(canvas, back, remaining, *rest):
+        shoe_counts.append(remaining)
+        original(canvas, back, remaining, *rest)
+
+    game_module.view.scene.shoe = record
+    try:
+        for _ in range(10):
+            game.update(game.animator.shuffle_for / 10)
+    finally:
+        game_module.view.scene.shoe = scene_shoe
+    shuffling = shoe_counts[:-1]
+    assert shuffling == sorted(shuffling) and shuffling[0] < shuffling[-1]
+    assert shuffling[0] >= 60 and shuffling[-1] <= game.table.shoe.size
+
+
+def test_a_key_hurries_the_shuffle_and_the_deal_still_follows():
+    game = make_game("10", "9", "5", "8")
+    near_the_cut(game)
+    post_key(game, pygame.K_RETURN)
+    assert game.animator.shuffling() is not None
+    post_key(game, pygame.K_h)  # Only hurries.
+    assert game.animator.shuffling() is None
+    assert len(game.table.round.hands[0].cards) == 2
+
+
+def test_no_shuffle_when_the_shoe_does_not_need_one():
+    game = make_game("10", "9", "5", "8")
+    game.press("deal")
+    assert game.animator.shuffling() is None
+    assert not game.table.shuffled
+
+
+def test_the_shuffle_is_slower_at_a_slow_card_speed():
+    times = {}
+    for speed in ("fast", "slow"):
+        game = make_game("10", "9", "5", "8")
+        game.table.configure("speed", speed)
+        game.animator.pace = game_module.PACES[speed]
+        near_the_cut(game)
+        game.press("deal")
+        times[speed] = game.animator.shuffle_for
+    assert times["fast"] < times["slow"]
+
+
 def shown_words(game, monkeypatch):
     """Every word a badge shows during the next update, as one list."""
     words = []
