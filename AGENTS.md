@@ -52,7 +52,7 @@ docs/ROADMAP.md
 - Simple mode is a `Round` with `simple=True`: no bet, hit and stand only.
 - Settings live on `Table`: their allowed values in `CHOICES`, a new player's in `DEFAULTS`. Tests set the default number of computer players to 0 so stacked cards land where expected.
 - With computer players the deal goes round the seats from the right of the screen, so stacked cards are not in the plain order above. `--cards` in developer mode turns them off.
-- Show a card's value only after `Animator.settled()` says it has turned over.
+- Show a card's value only after `Animator.settled()` says it has turned over. A label beside a hand waits for `at_rest()` of each of its cards, but not for other hands' cards; results wait until nothing is moving.
 - Money is whole cents. Bets are multiples of $5 so 3:2 and halves stay exact.
 - Stacked cards are listed in deal order: player, dealer up, player, dealer hole, then hits.
 - pygbag bundles everything under `src/`, so tests and tools stay outside it.
