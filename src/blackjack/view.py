@@ -6,6 +6,7 @@ from typing import NamedTuple
 import pygame
 
 from . import avatars, cardart, lights, scene, ui
+from .flags import FLAGS
 from .hand import Hand
 from .round import Phase, Result, explain
 from .rules import SEATING, STAKES, STAKES_BY_NAME, chip_label, money
@@ -56,6 +57,18 @@ STAKES_ROW = ("stakes", "Stakes", tuple(stakes.name for stakes in STAKES))
 def menu_rows(table):
     """The settings with a row of choices each. The tables are there only when they are on."""
     return (*MENU_ROWS[:1], STAKES_ROW, *MENU_ROWS[1:]) if table.tables else MENU_ROWS
+
+
+def wrap(words, limit):
+    """words split into lines of at most limit characters, at spaces."""
+    lines, line = [], ""
+    for word in words.split():
+        if line and len(line) + 1 + len(word) > limit:
+            lines.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    return [*lines, line] if line else lines
 
 
 def menu_gap(table):
@@ -136,8 +149,39 @@ def _menu_buttons(table, confirming):
     colour = (188, 52, 66) if confirming else SLATE
     reset = pygame.Rect(MENU.right - 34 - 224, y, 224, 34)
     found.append(Button("reset", reset, words, colour, table.between_hands))
-    record = pygame.Rect(MENU.right - 34 - 224, y + gap, 224, 34)
-    found.append(Button("stats", record, "View", SLATE, key="T"))
+    record = pygame.Rect(MENU.right - 34 - 224, y + gap, 128, 34)
+    found.append(Button("stats", record, "Stats", SLATE, key="T"))
+    more = pygame.Rect(MENU.right - 34 - 90, y + gap, 90, 34)
+    found.append(Button("features", more, "Features", SLATE))
+    return [*found, _done_button()]
+
+
+FEATURE_GAP = 58
+
+
+def _feature_buttons(table):
+    """An Off and an On for each feature. A feature named in the address can't be changed here,
+    and the higher stakes only change between hands."""
+    found = []
+    for row, name in enumerate(FLAGS):
+        pinned = name in table.flags.pinned
+        free = not pinned and (name != "high_stakes" or table.between_hands)
+        for value, label in enumerate(("Off", "On")):
+            chosen = table.flags[name] == bool(value)
+            rect = pygame.Rect(
+                MENU.right - 34 - 80 * (2 - value), MENU.y + 100 + FEATURE_GAP * row, 80, 36
+            )
+            found.append(
+                Button(
+                    f"flag_{name}_{value}",
+                    rect,
+                    label,
+                    DEAL_BLUE,
+                    free and not chosen,
+                    "segment",
+                    selected=chosen,
+                )
+            )
     return [*found, _done_button()]
 
 
@@ -163,6 +207,8 @@ def buttons(table, removing=False, menu=False, confirming=False):
     Shift key: the chips take their amount off the bet."""
     if menu == "stats":
         return _stats_buttons(table, confirming)
+    if menu == "features":
+        return _feature_buttons(table)
     if menu:
         return _menu_buttons(table, confirming)
     return _play_buttons(table, removing) + _top_bar(table)
@@ -411,9 +457,6 @@ class View:
     def __init__(self, canvas, modern=True):
         """modern: the portraits_v2 portraits, whose heads are always out of their frames."""
         self.canvas = canvas
-        self.people = avatars.PEOPLE if modern else avatars.CLASSIC_PEOPLE
-        self.dealer_persona = avatars.DEALER if modern else avatars.CLASSIC_DEALER
-        rest = avatars.OUT_AT_REST if modern else 0.0
         self.time = 0.0
         self.calm = False  # Reduced motion: no pulsing, drifting or fidgeting.
         self.lit = True  # Whether the lights are on: the setting, and the quality being kept up.
@@ -423,12 +466,19 @@ class View:
         self.warmed, self.warm_wait, self.warmed_scale = set(), 0.0, None  # Rooms already drawn.
         self.hover = {}  # How far into its hover effect each button or card is.
         self.moods = {
-            seat: avatars.Mood(number, rest=rest)
-            for number, seat in enumerate(sorted(SEAT_SPOTS), 1)
+            seat: avatars.Mood(number) for number, seat in enumerate(sorted(SEAT_SPOTS), 1)
         }
         self.dealer_mood = avatars.Mood(9, avatars.DEALER_IDLE)
+        self.use_portraits(modern)
         self.lights = lights.Lights()
         self.cheered = None  # The last round the lights reacted to.
+
+    def use_portraits(self, modern):
+        """The new portraits, whose heads rest out of their frames, or the first ones."""
+        self.people = avatars.PEOPLE if modern else avatars.CLASSIC_PEOPLE
+        self.dealer_persona = avatars.DEALER if modern else avatars.CLASSIC_DEALER
+        for mood in self.moods.values():
+            mood.rest = avatars.OUT_AT_REST if modern else 0.0
 
     def _ease(self, key, on, dt):
         level = self.hover.get(key, 0.0)
@@ -527,6 +577,8 @@ class View:
                 self.badge((button.rect.centerx, button.rect.y - 34), [[(words, 11, ui.WHITE)]])
         if menu == "stats":
             self.statistics(table, hovered, dt, held, confirming)
+        elif menu == "features":
+            self.features(table, hovered, dt, held)
         elif menu:
             self.menu(table, hovered, confirming, dt, held)
             self.warm(dt)
@@ -557,7 +609,7 @@ class View:
         canvas.text("SETTINGS", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
         choices = _menu_buttons(table, confirming)
         rows, gap = menu_rows(table), menu_gap(table)
-        labels = [label for _, label, _ in rows] + ["Bankroll", "Statistics"]
+        labels = [label for _, label, _ in rows] + ["Bankroll", "More"]
         for row, label in enumerate(labels):
             y = MENU_TOP + gap * row + 18
             canvas.text(label, 15, (206, 214, 228), midleft=(MENU.x + 34, y))
@@ -570,6 +622,40 @@ class View:
         for setting, _, _ in rows:
             options = [b.rect for b in choices if b.name.startswith(f"set_{setting}_")]
             track = options[0].unionall(options[1:]).inflate(6, 6)
+            canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
+        for button in choices:
+            on = button.name == hovered
+            self.button(button, self._ease("menu " + button.name, on, dt), held and on)
+
+    def features(self, table, hovered, dt, held):
+        """New things to try. Each can be switched on or off, and the choice is kept."""
+        canvas = self.canvas
+        dim = pygame.Surface(canvas.area.size, pygame.SRCALPHA)
+        dim.fill((4, 6, 10, 170))
+        canvas.blit(dim, (0, 0))
+        canvas.shadow(MENU.move(0, 10), 24, 170, 22)
+        canvas.panel(MENU, 24, (34, 42, 58), (14, 18, 28), (104, 120, 146))
+        canvas.text("FEATURES", 24, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 22))
+        canvas.text(
+            "Switch things on or off. Your choices are kept on this device.",
+            12,
+            ui.MUTED,
+            midtop=(MENU.centerx, MENU.y + 54),
+        )
+        for row, (name, flag) in enumerate(FLAGS.items()):
+            top = MENU.y + 100 + FEATURE_GAP * row
+            canvas.text(flag.title or name, 15, (206, 214, 228), midleft=(MENU.x + 34, top + 10))
+            note = flag.summary
+            if name in table.flags.pinned:
+                note = "Set by the address or command line"
+            elif name == "high_stakes" and not table.between_hands:
+                note = "Change it between hands"
+            for line, words in enumerate(wrap(note, 46)):
+                canvas.text(words, 11, ui.MUTED, midleft=(MENU.x + 34, top + 28 + 14 * line))
+        choices = _feature_buttons(table)
+        for row in range(len(FLAGS)):
+            pair = [b.rect for b in choices if b.name.startswith(f"flag_{list(FLAGS)[row]}_")]
+            track = pair[0].union(pair[1]).inflate(6, 6)
             canvas.panel(track, 21, (10, 13, 20), (18, 23, 33), (62, 74, 94))
         for button in choices:
             on = button.name == hovered

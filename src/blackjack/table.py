@@ -3,6 +3,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
+from .flags import Flags
 from .round import Result, Round
 from .rules import RULES, STAKES, STAKES_BY_NAME
 from .stats import Stats
@@ -44,8 +45,10 @@ class Table:
     stakes: str
     round: Round | None
 
-    def __init__(self, shoe, store, rules=RULES, tables=False):
-        """tables switches on the higher-stakes tables (the high_stakes flag)."""
+    def __init__(self, shoe, store, rules=RULES, tables=False, flags=None):
+        """tables switches on the higher-stakes tables (the high_stakes flag). flags is what the
+        Features screen shows and changes."""
+        self.flags = flags or Flags()
         self.shoe, self.store, self.rules, self.base_rules = shoe, store, rules, rules
         self.tables = tables
         saved = store.load()
@@ -58,6 +61,12 @@ class Table:
         self.best = max(self._amount(saved.get("best"), 0), self.balance)  # Opens the tables.
         self.mode = saved.get("mode") if saved.get("mode") in MODES else "betting"
         self.simple_stats = Stats.from_dict(saved.get("simple_stats"))  # Simple mode's record.
+        chosen = saved.get("flags")
+        self.chosen_flags = (  # The features the player switched in Settings.
+            {name: value for name, value in chosen.items() if isinstance(value, bool)}
+            if isinstance(chosen, dict)
+            else {}
+        )
         self.round = None
         self.shuffled = False  # Whether the last deal started with a shuffle.
         self.shuffled_from = 0  # Cards that were left in the shoe when it was shuffled.
@@ -98,6 +107,11 @@ class Table:
         )
         if not self.tables:
             self.rules = self.base_rules
+
+    def refresh_stakes(self):
+        """The tables were switched on or off: sit at one that is open now."""
+        self._seat_at_stakes(self.stakes)
+        self._fit_bet()
 
     def set_stakes(self, name):
         """Move to another table, between hands, if it is open and the bankroll covers a bet."""
@@ -272,6 +286,7 @@ class Table:
             "best": self.best,
             "stats": self.stats.to_dict(),
             "simple_stats": self.simple_stats.to_dict(),
+            "flags": self.chosen_flags,
         }
         data.update({name: getattr(self, name) for name in CHOICES})
         self.store.save(data)

@@ -68,7 +68,9 @@ def _browser_size():
 class Game:
     def __init__(self, store=None, rng=None, stacked=(), dev=False, flags=None):
         pygame.init()
+        store = store or storage.default_store()
         self.flags = flags or Flags()
+        self.flags.adopt(store.load().get("flags"))  # What the player switched in Settings.
         self.quality = Quality(self.flags["adaptive_quality"])
         self.window, self.fullscreen = None, False
         if sys.platform == "emscripten":
@@ -81,7 +83,7 @@ class Game:
         self.canvas = Canvas(screen, view.SIZE)
         self.checked_at = 0.0
         shoe = Shoe(rng or random.Random(), RULES.decks, RULES.penetration, stacked)
-        self.table = Table(shoe, store or storage.default_store(), tables=self.flags["high_stakes"])
+        self.table = Table(shoe, store, tables=self.flags["high_stakes"], flags=self.flags)
         self.view = view.View(self.canvas, self.flags["portraits_v2"])
         self.sounds = {
             name: assets.sound(name, volume)
@@ -166,8 +168,11 @@ class Game:
         confirmed, self.confirm_reset = self.confirm_reset, False
         if name in ("settings", "close"):
             self.menu = name == "settings"
-        elif name == "stats":
-            self.menu = "stats"
+        elif name in ("stats", "features"):
+            self.menu = name
+        elif name.startswith("flag_"):
+            flag, value = name.removeprefix("flag_").rsplit("_", 1)
+            self.set_flag(flag, value == "1")
         elif name == "clear_record":
             if confirmed:
                 table.clear_record()
@@ -205,6 +210,22 @@ class Game:
             table.act(Action(name))
             self.celebrate = table.round.over and table.round.outcome == "win"
         self.sync()
+
+    def set_flag(self, name, on):
+        """Switch a feature from Settings, and keep the choice."""
+        self.flags.set(name, on)
+        self.table.chosen_flags[name] = on
+        self.apply_flags()
+        self.table.save()
+
+    def apply_flags(self):
+        """Make the game follow the flags, which can change while it runs."""
+        flags, table = self.flags, self.table
+        if flags["adaptive_quality"] != self.quality.enabled:
+            self.quality = Quality(flags["adaptive_quality"])
+        table.tables = flags["high_stakes"]
+        table.refresh_stakes()
+        self.view.use_portraits(flags["portraits_v2"])
 
     def configure(self, setting, index):
         self.table.configure(setting, CHOICES[setting][int(index)])

@@ -58,7 +58,7 @@ The gear at the top right opens them. They are saved between sessions.
 - **Card speed:** slow, normal or fast.
 - **Theme:** Neon (to begin with), Classic, Royale or Aurora.
 - **Motion:** full or reduced. Reduced puts cards down almost at once, turns off the light show, dust and confetti and the pulsing of lights, and keeps faces from fidgeting (they still react to the hand). In the browser it starts reduced if your system asks for less motion, until you choose.
-- **Stakes** (flag `high_stakes`): four tables, Low ($5-$500), Mid ($25-$2,500), High ($100-$10,000) and Private ($500-$50,000). The first is always open; each next one opens once your bankroll has reached $5,000, $25,000 and $100,000, and stays open after. Change tables between hands in Settings. If a loss leaves you short of a table's minimum bet, you drop to the highest one you can cover. Resetting the bankroll goes back to Low.
+- **Stakes** (flag `high_stakes`, on): four tables, Low ($5-$500), Mid ($25-$2,500), High ($100-$10,000) and Private ($500-$50,000). The first is always open; each next one opens once your bankroll has reached $5,000, $25,000 and $100,000, and stays open after. Change tables between hands in Settings. If a loss leaves you short of a table's minimum bet, you drop to the highest one you can cover. Resetting the bankroll goes back to Low.
 - **Light show:** the bulbs round the rail, lamps over the felt, drifting dust and confetti on a win. On or off.
 - **Sound** and **Coach:** on or off.
 - **Statistics:** opens your record (see below).
@@ -74,7 +74,7 @@ Each mode keeps its own record, saved between sessions. In betting mode it is sa
 
 ## Feature flags
 
-Features that are built but not ready for everyone are switched on by name, from the command line, the page address or the environment, and last until you close the game:
+Newer features can be switched on and off in the game: **Settings > Features**. The choice is saved with your game. They can also be named from the command line, the page address or the environment, which wins over the saved choice (and the Features screen says so):
 
 ```sh
 uv run python src/main.py --flags high_stakes
@@ -86,7 +86,7 @@ On the web, add `?flags=high_stakes` to the address. Put a `-` before a name to 
 | Flag | Default | What it does | Issue |
 |---|---|---|---|
 | `adaptive_quality` | off | Lower the drawing quality while frames are running slow | #51 |
-| `high_stakes` | off | Tables with higher limits that unlock as the bankroll grows | #27 |
+| `high_stakes` | on | Tables with higher limits that unlock as the bankroll grows | #27 |
 | `portraits_v2` | on | New, more mature portraits whose heads always lean out of their frames | #40 |
 
 ## Table rules
