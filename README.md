@@ -87,6 +87,7 @@ On the web, add `?flags=high_stakes` to the address. Put a `-` before a name to 
 |---|---|---|---|
 | `adaptive_quality` | off | Lower the drawing quality while frames are running slow | #51 |
 | `high_stakes` | on | Tables with higher limits that unlock as the bankroll grows | #27 |
+| `wide_layout` | on | A shorter table with bigger controls for phones held sideways and other wide screens | #91 |
 | `portraits_v2` | on | New, more mature portraits whose heads always lean out of their frames | #40 |
 
 ## Table rules

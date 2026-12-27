@@ -12,6 +12,8 @@ import pytest
 
 from blackjack import avatars, storage, themes, view
 from blackjack import game as game_module
+from blackjack import layout as layout_module
+from blackjack import scene as scene_module
 from blackjack.cards import Card
 from blackjack.flags import Flags
 from blackjack.game import Game
@@ -551,7 +553,6 @@ def click_at_size(game, name):
     ("size", "scale", "corner"),
     [
         ((2048, 1536), 2, (0, 0)),
-        ((1600, 768), 1, (288, 0)),  # Wide: bars at the sides.
         ((1024, 1000), 1, (0, 116)),  # Tall: bars above and below.
     ],
 )
@@ -563,6 +564,38 @@ def test_the_table_fills_the_window_and_clicks_land(size, scale, corner):
     click_at_size(game, "chip100")
     click_at_size(game, "deal")
     assert game.table.round is not None
+
+
+def test_without_the_wide_layout_a_wide_window_has_bars_at_the_sides():
+    game = Game(store=MemoryStore(), flags=Flags.parse("-wide_layout"))
+    resize(game, 1600, 768)
+    assert game.canvas.scale == 1 and game.canvas.area.topleft == (288, 0)
+    assert game.layout is layout_module.STANDARD
+
+
+def test_a_wide_window_gets_the_shorter_table_and_the_clicks_still_land():
+    game = make_game()
+    resize(game, 892, 412)
+    assert game.layout is layout_module.COMPACT and view.SIZE == (1024, 570)
+    assert game.canvas.size == (1024, 570)
+    assert game.canvas.scale == pytest.approx(412 / 570)
+    assert game.canvas.area.height == 412  # It uses the whole height now.
+    click_at_size(game, "chip100")
+    click_at_size(game, "deal")
+    assert game.table.round is not None
+    resize(game, 1024, 768)  # And back, when the window is 4:3 again.
+    assert game.layout is layout_module.STANDARD and view.SIZE == (1024, 768)
+    assert game.animator.shoe_pos == view.SHOE_POS == (848, 172)
+
+
+def test_switching_the_wide_layout_off_in_settings_changes_it_at_once():
+    game = make_game()
+    resize(game, 892, 412)
+    assert game.layout is layout_module.COMPACT
+    game.press("settings")
+    game.press("features")
+    game.press("flag_wide_layout_0")
+    assert game.layout is layout_module.STANDARD
 
 
 def test_mouse_positions_are_in_window_points():
@@ -1012,8 +1045,12 @@ def test_the_stakes_row_is_in_the_settings_only_when_the_flag_is_on():
     assert not any(b.name.startswith("set_stakes_") for b in view._menu_buttons(off.table, False))
 
 
-def features_game(store=None, flags=""):
-    game = Game(store=store or MemoryStore(), flags=Flags.parse(flags))
+def features_game(store=None, flags="", stacked=()):
+    game = Game(
+        store=store or MemoryStore(),
+        flags=Flags.parse(flags),
+        stacked=[Card.parse(c) for c in stacked],
+    )
     pygame.event.clear()
     return game
 
@@ -1060,7 +1097,7 @@ def test_a_feature_named_on_the_command_line_cannot_be_changed_in_settings():
 
 
 def test_the_stakes_feature_waits_for_the_end_of_the_hand():
-    game = features_game()
+    game = features_game(stacked=["10", "9", "5", "8"])  # Not a dealt blackjack, which ends it.
     game.press("deal")
     game.press("settings")
     game.press("features")
@@ -1074,3 +1111,57 @@ def test_damaged_saved_features_are_ignored():
     assert not game.flags["adaptive_quality"] and not game.flags["high_stakes"]
     store.save({"flags": 5})
     assert features_game(store).flags["high_stakes"]
+
+
+@pytest.mark.parametrize("size", [(1024, 768), (892, 412), (1920, 1080), (2400, 1080)])
+@pytest.mark.parametrize("screen", [None, "stats", "features", True])
+def test_every_button_is_on_the_table_and_none_overlap(size, screen):
+    store = MemoryStore()
+    store.save({"bots": 4, "balance": 3_000_000, "best": 3_000_000})
+    game = make_game(store=store)
+    resize(game, *size)
+    game.menu = screen or False
+    area = pygame.Rect((0, 0), view.SIZE)
+    shown = game.buttons()
+    for button in shown:
+        assert area.contains(button.rect), (button.name, button.rect, area)
+    for number, one in enumerate(shown):
+        for other in shown[number + 1 :]:
+            overlap = one.rect.clip(other.rect)
+            assert overlap.w * overlap.h == 0, (one.name, other.name)
+
+
+@pytest.mark.parametrize("size", [(1024, 768), (892, 412)])
+def test_the_hands_fit_on_the_felt_in_either_layout(size):
+    store = MemoryStore()
+    store.save({"bots": 4})
+    game = make_game("10", "9", "8", "8", "8", "8", "8", "8", "8", "8", store=store)
+    resize(game, *size)
+    game.press("deal")
+    game.animator.skip()
+    felt = scene_module.RAIL.inflate(-66, -66)
+    for card, pos, *_ in view.layout(game.table.round):
+        spot = pygame.Rect(pos, view.CARD_SIZE)
+        assert felt.collidepoint(spot.center), (card, spot, felt)
+    for seat in game.table.round.seats:
+        centre = view.SEAT_SPOTS[seat]
+        assert felt.collidepoint(centre), (seat, centre)
+    assert pygame.Rect(0, 0, *view.SIZE).contains(pygame.Rect(0, view.BAR_Y - 6, 1024, 64))
+
+
+def test_the_full_screen_button_asks_the_page(monkeypatch):
+    asked = []
+    document = SimpleNamespace(
+        fullscreenElement=None,
+        documentElement=SimpleNamespace(requestFullscreen=lambda: asked.append("in")),
+        exitFullscreen=lambda: asked.append("out"),
+    )
+    game = make_game()
+    monkeypatch.setattr(game_module.sys, "platform", "emscripten")
+    monkeypatch.setattr(platform, "window", SimpleNamespace(document=document), raising=False)
+    game.press("settings")
+    game.press("fullscreen")
+    assert asked == ["in"]
+    document.fullscreenElement = object()
+    game.press("fullscreen")
+    assert asked == ["in", "out"]

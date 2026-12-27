@@ -487,6 +487,6 @@ def draw(canvas, persona, centre, pose, ring):
     canvas.blit(front, spot)
 
 
-def draw_dealer(canvas, x, bottom, pose, persona=DEALER):
-    """The dealer stands behind the table."""
-    canvas.place(portrait(persona, pose, canvas.scale), midbottom=(x, bottom))
+def draw_dealer(canvas, x, bottom, pose, persona=DEALER, zoom=1.0):
+    """The dealer stands behind the table. zoom makes them smaller for a short table."""
+    canvas.place(portrait(persona, pose, canvas.scale * zoom), midbottom=(x, bottom))

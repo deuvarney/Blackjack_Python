@@ -30,6 +30,12 @@ FLAGS = {
     "high_stakes": Flag(
         True, "Tables with higher limits that unlock as the bankroll grows", 27, "Higher stakes"
     ),
+    "wide_layout": Flag(
+        True,
+        "A shorter table with bigger controls for phones held sideways and other wide screens",
+        91,
+        "Wide-screen layout",
+    ),
     "portraits_v2": Flag(
         True,
         "New, more mature portraits whose heads always lean out of their frames",
