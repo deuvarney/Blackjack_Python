@@ -5,7 +5,7 @@ import random
 import sys
 import traceback
 
-import pygame  # noqa: F401  (pygbag reads this to decide what to load)
+import pygame  # (pygbag reads this to decide what to load)
 
 from blackjack import devmode
 from blackjack.game import Game
@@ -28,6 +28,7 @@ async def main():
     import platform
 
     platform.window.console.log("game: started")
+    platform.window.console.log(f"game: pygame-ce {pygame.version.ver}")
     # The page's loading screen stays up until there is a table to show.
     splash = platform.window.document.getElementById("splash")
     try:
