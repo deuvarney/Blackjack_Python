@@ -6,7 +6,7 @@ import sys
 
 import pygame
 
-from . import assets, storage, view
+from . import assets, layout, storage, view
 from .animation import PACES, REDUCED_PACE, Animator
 from .canvas import Canvas
 from .cards import Shoe
@@ -53,13 +53,21 @@ def _prefers_reduced_motion():
     return bool(platform.window.matchMedia("(prefers-reduced-motion: reduce)").matches)
 
 
-def _browser_size():
+def _browser_layout(wide=True):
+    """The layout that suits the page's shape."""
+    import platform
+
+    page = platform.window
+    return layout.for_shape(page.innerWidth, page.innerHeight, wide)
+
+
+def _browser_size(wide=True):
     """As many pixels as the page can show of the table, so the browser needn't stretch it."""
     import platform
 
     page = platform.window
     ratio = page.devicePixelRatio
-    width, height = view.SIZE
+    width, height = _browser_layout(wide).size
     scale = min(page.innerWidth * ratio / width, page.innerHeight * ratio / height)
     scale = max(1.0, min(scale, WEB_MAX_SCALE))
     return round(width * scale), round(height * scale)
@@ -74,13 +82,16 @@ class Game:
         self.quality = Quality(self.flags["adaptive_quality"])
         self.window, self.fullscreen = None, False
         if sys.platform == "emscripten":
-            screen = pygame.display.set_mode(_browser_size())
+            view.use_layout(_browser_layout(self.flags["wide_layout"]))
+            screen = pygame.display.set_mode(_browser_size(self.flags["wide_layout"]))
             pygame.display.set_caption("Blackjack")
         else:  # A window that gets every pixel of a high density screen.
+            view.use_layout(layout.STANDARD)  # Until the window's shape is known.
             self.window = pygame.Window("Blackjack", view.SIZE, allow_high_dpi=True, resizable=True)
             self.window.minimum_size = (view.SIZE[0] // 2, view.SIZE[1] // 2)
             screen = self.window.get_surface()
         self.canvas = Canvas(screen, view.SIZE)
+        self.layout = view.CURRENT
         self.checked_at = 0.0
         shoe = Shoe(rng or random.Random(), RULES.decks, RULES.penetration, stacked)
         self.table = Table(shoe, store, tables=self.flags["high_stakes"], flags=self.flags)
@@ -124,14 +135,39 @@ class Game:
                 return
             self.checked_at = 0.0
             screen = pygame.display.get_surface()
-            size = _browser_size()
+            size = _browser_size(self.flags["wide_layout"])
             if size != screen.get_size():
                 screen = pygame.display.set_mode(size)
-        if screen is not self.canvas.surface or screen.get_size() != self.canvas.pixels:
+        changed = self.set_layout(layout.for_shape(*screen.get_size(), self.flags["wide_layout"]))
+        if changed or screen is not self.canvas.surface or screen.get_size() != self.canvas.pixels:
             self.canvas.fit(screen)
 
+    def set_layout(self, chosen):
+        """Lay the table out for the window's shape. Returns whether anything changed."""
+        if chosen is view.CURRENT:
+            return False
+        view.use_layout(chosen)
+        self.layout = chosen
+        self.canvas.size = chosen.size
+        self.animator.shoe_pos = view.SHOE_POS
+        self.view.new_layout()
+        if self.table.round:
+            self.sync()  # Cards already on the table go to their new places.
+        return True
+
     def toggle_fullscreen(self):
-        if self.window:
+        if sys.platform == "emscripten":  # The page, which hides the browser's own bars.
+            import platform
+
+            document = platform.window.document
+            try:
+                if document.fullscreenElement:
+                    document.exitFullscreen()
+                else:
+                    document.documentElement.requestFullscreen()
+            except Exception as problem:  # Some browsers (iPhones) do not allow it.
+                print(f"full screen refused: {problem}", file=sys.stderr)
+        elif self.window:
             self.fullscreen = not self.fullscreen
             if self.fullscreen:
                 self.window.set_fullscreen(True)  # The desktop's own resolution.
@@ -170,6 +206,8 @@ class Game:
             self.menu = name == "settings"
         elif name in ("stats", "features"):
             self.menu = name
+        elif name == "fullscreen":
+            self.toggle_fullscreen()
         elif name.startswith("flag_"):
             flag, value = name.removeprefix("flag_").rsplit("_", 1)
             self.set_flag(flag, value == "1")
@@ -223,6 +261,7 @@ class Game:
         flags, table = self.flags, self.table
         if flags["adaptive_quality"] != self.quality.enabled:
             self.quality = Quality(flags["adaptive_quality"])
+        self.fit()  # A change of layout shows at once.
         table.tables = flags["high_stakes"]
         table.refresh_stakes()
         self.view.use_portraits(flags["portraits_v2"])

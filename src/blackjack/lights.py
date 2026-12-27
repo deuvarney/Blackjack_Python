@@ -41,6 +41,12 @@ class Lights:
         self.confetti = []
         self.flash, self.flash_until = None, 0.0
 
+    def relayout(self):
+        """The table moved: put the bulbs on its new rail."""
+        self.bulbs = scene.rail_points(BULB_GAP)
+        self.phases = [self.rng.random() for _ in self.bulbs]
+        self.motes = [self._mote(self.rng.uniform(0, scene.RAIL.bottom)) for _ in range(34)]
+
     def _mote(self, y):
         rng = self.rng
         return [rng.uniform(0, 1024), y, rng.uniform(6, 20), rng.uniform(0, math.tau), rng.random()]
@@ -103,7 +109,11 @@ class Lights:
         canvas.clip(scene.RAIL.inflate(-66, -66))
         for n, colour in enumerate(THEMES[theme].beams):
             x = 512 + math.sin(t * (0.23 + 0.07 * n) + n * 2.6) * 390
-            y = 390 + math.cos(t * (0.31 + 0.05 * n) + n * 1.7) * 170
+            y = (
+                scene.RAIL.centery
+                - 5
+                + math.cos(t * (0.31 + 0.05 * n) + n * 1.7) * scene.RAIL.h * 0.3
+            )
             add(canvas, (x, y), 420, 270, ui.mix(ui.BLACK, colour, 0.3))
         canvas.clip()
 

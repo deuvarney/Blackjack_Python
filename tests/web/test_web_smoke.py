@@ -221,3 +221,25 @@ def test_a_hand_can_be_played_when_the_browser_refuses_to_save(site, tmp_path):
         assert not [line for line in console if "Traceback" in line], "\n".join(console)
         assert page.evaluate("localStorage.getItem('blackjack.v1')") is None
         browser.close()
+
+
+def test_a_phone_held_sideways_gets_the_whole_screen_for_the_table(site):
+    """A Pixel 7 Pro in landscape is 892x412: the shorter table fills its height, where the 4:3
+    one would leave bars of nearly a third of the width at each side."""
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(
+            viewport={"width": 892, "height": 412}, device_scale_factor=2.625, has_touch=True
+        )
+        page.on("console", lambda message: console.append(message.text))
+        page.goto(site)
+        wait_for(page, console, "game: started")
+        page.wait_for_timeout(3000)
+        width, height, across, down = page.evaluate(
+            """() => { const c = document.getElementById('canvas').getBoundingClientRect();
+                       return [c.width, c.height, innerWidth, innerHeight]; }"""
+        )
+        browser.close()
+    assert down == 412 and height == pytest.approx(412, abs=1)
+    assert width / height == pytest.approx(1024 / 570, rel=0.02)

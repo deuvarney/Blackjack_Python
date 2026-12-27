@@ -248,25 +248,27 @@ def backdrop(size, theme="classic", zoom=1.0):
         )
     big.blit(shade, (0, 0))
 
-    tray = pygame.Rect(362 * scale, 141 * scale, 300 * scale, 15 * scale)  # The dealer's chips.
-    casing = tray.inflate(10 * scale, 7 * scale)
-    pygame.draw.rect(big, (18, 14, 12), casing, 0, round(8 * scale))
-    pygame.draw.rect(big, (112, 86, 56), casing, round(scale), round(8 * scale))
-    colours = list(ui.CHIP_COLOURS.values())
-    for column in range(10):
-        colour = colours[(column * 2 + column // 3) % 3]
-        for n in range(8 - column % 3):
-            x = tray.x + (column * 30 + 2 + n * 3) * scale
-            pygame.draw.rect(big, colour, (x, tray.y, 2 * scale, tray.h), 0, round(scale))
+    if TRAY:
+        tray = pygame.Rect(362 * scale, 141 * scale, 300 * scale, 15 * scale)  # Dealer's chips.
+        casing = tray.inflate(10 * scale, 7 * scale)
+        pygame.draw.rect(big, (18, 14, 12), casing, 0, round(8 * scale))
+        pygame.draw.rect(big, (112, 86, 56), casing, round(scale), round(8 * scale))
+        colours = list(ui.CHIP_COLOURS.values())[:3]
+        for column in range(10):
+            colour = colours[(column * 2 + column // 3) % 3]
+            for n in range(8 - column % 3):
+                x = tray.x + (column * 30 + 2 + n * 3) * scale
+                pygame.draw.rect(big, colour, (x, tray.y, 2 * scale, tray.h), 0, round(scale))
     table = pygame.transform.smoothscale(big, out)
 
     rail = _rail(zoom)
     grain = max(1, round(zoom))  # Grain stays the same size on the table.
     felt_mask = pygame.Surface(out, pygame.SRCALPHA)
     _rounded(felt_mask, (255, 255, 255, 255), rail, RAIL_WIDTH + TRIM + 1, zoom)
-    pygame.draw.rect(  # Not over the chip tray.
-        felt_mask, (0, 0, 0, 0), [round(value * zoom) for value in (357, 138, 310, 21)]
-    )
+    if TRAY:  # Not over the chip tray.
+        pygame.draw.rect(
+            felt_mask, (0, 0, 0, 0), [round(value * zoom) for value in (357, 138, 310, 21)]
+        )
     table.blit(_weave(out, felt_mask, zoom), (0, 0))
     table.blit(_grain(out, felt_mask, 34, grain, 1), (0, 0))
     table.blit(_grain(out, felt_mask, 16, 3 * grain, 2), (0, 0))
@@ -293,6 +295,8 @@ def backdrop(size, theme="classic", zoom=1.0):
 
 
 LETTERING = pygame.Rect(192, 312, 640, 110)  # Where the printed rules are, on the table.
+SHELF_Y = 176  # The top of the shoe and of the discards.
+TRAY = True  # The dealer's chips along the top of the table: a short table has no room.
 
 
 @functools.lru_cache(maxsize=12)
@@ -306,9 +310,9 @@ def printed_rules(mode, theme="classic", zoom=1.0):
     title = "BLACKJACK PAYS 3 TO 2" if betting else "BLACKJACK WINS"
     middle = LETTERING.w / 2
     look = THEMES[theme]
-    _arc_text(layer, title, 21, look.title, (middle, 366 - LETTERING.y), 1300, scale, "Bold")
+    _arc_text(layer, title, 21, look.title, (middle, 54), 1300, scale, "Bold")
     rule = "Dealer stands on all 17s" + ("  ·  Insurance pays 2 to 1" if betting else "")
-    _arc_text(layer, rule, 13, look.rules, (middle, 393 - LETTERING.y), 1330, scale)
+    _arc_text(layer, rule, 13, look.rules, (middle, 81), 1330, scale)
     layer = pygame.transform.smoothscale(
         layer, (round(LETTERING.w * zoom), round(LETTERING.h * zoom))
     )
@@ -353,17 +357,19 @@ def _block(canvas, front, depth, back, cut=None):
 
 def shoe(canvas, back, remaining, size, cut):
     """remaining, size and cut are card counts. The yellow cut card shows in the stack."""
-    front = pygame.Rect(866, 176, 66, 92)
+    front = pygame.Rect(866, SHELF_Y, 66, 92)
     per_card = 34 / size
     depth = 4 + remaining * per_card
     holder = pygame.Rect(front.x - 8, front.bottom - 14, front.w + 16, 24)
     _block(canvas, front, depth, back, depth - cut * per_card)
     canvas.panel(holder, 7, (60, 44, 36), (22, 14, 12), (168, 132, 72))
     canvas.text("SHOE", 11, ui.GOLD, "Bold", center=holder.center)
-    canvas.text(f"{remaining} cards", 11, (200, 230, 214), center=(front.centerx + 8, 292))
+    canvas.text(
+        f"{remaining} cards", 11, (200, 230, 214), center=(front.centerx + 8, SHELF_Y + 116)
+    )
 
 
-DISCARD_SPOT = pygame.Rect(78, 176, 66, 92)  # Where one card would lie: the outline's middle.
+DISCARD_SPOT = pygame.Rect(78, SHELF_Y, 66, 92)  # Where one card would lie: the outline's middle.
 DISCARD_DEPTH = 20  # How thick the pile is when every card is in it.
 
 
@@ -384,7 +390,9 @@ def discards(canvas, back, count, size):
     if count:
         front, depth = discard_pile(count, size)
         _block(canvas, front, depth, back)
-    canvas.text("DISCARDS", 11, (200, 230, 214), center=(DISCARD_SPOT.centerx + 4, 292))
+    canvas.text(
+        "DISCARDS", 11, (200, 230, 214), center=(DISCARD_SPOT.centerx + 4, DISCARD_SPOT.y + 116)
+    )
 
 
 def bet_spot(canvas, centre, active=False, size=(112, 56)):
@@ -398,3 +406,15 @@ def bet_spot(canvas, centre, active=False, size=(112, 56)):
     canvas.blit(shade, area.topleft)
     canvas.ellipse(colour, area, 2)
     canvas.ellipse(colour, area.inflate(-12, -9), 1)
+
+
+def use_layout(layout):
+    """Move the table, the lettering and the piles to the layout's places."""
+    global RAIL, LETTERING, SHELF_Y, DISCARD_SPOT, TRAY
+    RAIL = pygame.Rect(layout.rail)
+    LETTERING = pygame.Rect(192, layout.lettering_y, 640, 110)
+    SHELF_Y = layout.shelf_y
+    TRAY = not layout.compact
+    DISCARD_SPOT = pygame.Rect(78, SHELF_Y, 66, 92)
+    printed_rules.cache_clear()
+    _glows.cache_clear()
