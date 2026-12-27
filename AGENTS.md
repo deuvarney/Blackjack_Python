@@ -78,7 +78,7 @@ docs/ROADMAP.md
 - Keep faces moving through the springs in `Mood`; setting a pose value directly makes it jump.
 - A player's head is drawn over the frame, so it can come out of it (`pop`). With `portraits_v2` it rests at `OUT_AT_REST` and leans further when excited; without the flag it rests inside the circle (`pop` 0), and a test checks that geometry. The first portraits stay in `src/assets/avatars/classic/` for that: `tools/render_avatars.py --classic` makes them again, byte for byte. Change `PEOPLE`/`CLASSIC_PEOPLE` there, and `FACES`/`CLASSIC_FACES` in `avatars.py`, never the PNGs.
 - Stakes (`STAKES` in `rules.py`, flag `high_stakes`) swap `Table.rules` for the table's limits and chips, so read limits and chips from `table.rules`, never `RULES`. A table opens at the bankroll's saved peak (`best`), and `Table._seat_at_stakes` is the one place that picks the table. Chip keys 1-3 are the table's three chips. Chip buttons use `chip_label` (`$2.5K`) to fit.
-- Changing a table rule means checking `FELT` in `rules.py`, the chart in `strategy.py` and the README.
+- Changing a table rule means checking `dealer_line` in `rules.py` (the felt's wording, also in `scene.printed_rules`), the chart in `strategy.py` (`HITS_SOFT_17` holds its cells for a dealer who hits soft 17; `tests/test_strategy.py` checks them) and the README. The options (decks, soft 17, surrender) are `Table` settings under the `rule_options` flag; `Table.set_rules` turns them into `Table.rules` and the shoe, so read rules from `round_.rules`, not `RULES`.
 
 ## Conventions
 

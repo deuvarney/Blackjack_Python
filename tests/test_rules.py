@@ -1,8 +1,11 @@
 """Cards are stacked in deal order: player, dealer up card, player, dealer hole card, hits."""
 
+from dataclasses import replace
+
 import pytest
 
 from blackjack.round import Action, Phase, Result, explain
+from blackjack.rules import RULES
 
 
 def results(round_):
@@ -171,3 +174,30 @@ def test_every_result_has_a_reason(stacked_round):
     game = stacked_round("10", "9", "10", "8")
     game.act(Action.STAND)
     assert explain(game.hands[0], game.dealer) == "Your 20 beats 17"
+
+
+def test_a_dealer_who_hits_soft_17_draws_again(stacked_round):
+    rules = replace(RULES, hit_soft_17=True)
+    game = stacked_round("10", "A", "8", "6", "5", rules=rules)  # Soft 17, then a 5: soft 12.
+    game.act(Action.DECLINE)
+    game.act(Action.STAND)
+    assert game.dealer.cards[2].rank == "5"  # It drew, where a standing dealer would not.
+    assert game.dealer.value >= 17 and not (game.dealer.value == 17 and game.dealer.soft)
+
+
+def test_a_dealer_who_hits_soft_17_stands_on_hard_17_and_soft_18(stacked_round):
+    rules = replace(RULES, hit_soft_17=True)
+    hard = stacked_round("10", "10", "8", "7", "9", rules=rules)
+    hard.act(Action.STAND)
+    assert hard.dealer.value == 17 and len(hard.dealer.cards) == 2
+    soft = stacked_round("10", "A", "9", "7", "9", rules=rules)  # Soft 18.
+    soft.act(Action.DECLINE)
+    soft.act(Action.STAND)
+    assert soft.dealer.value == 18 and len(soft.dealer.cards) == 2
+
+
+def test_surrender_can_be_taken_away(stacked_round):
+    rules = replace(RULES, surrender=False)
+    game = stacked_round("10", "10", "6", "7", rules=rules)
+    assert Action.SURRENDER not in game.actions()
+    assert Action.SURRENDER in stacked_round("10", "10", "6", "7").actions()

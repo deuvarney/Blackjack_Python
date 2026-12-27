@@ -34,6 +34,8 @@ class Rules:
     start_bankroll: int = 100_000
     chips: tuple = (500, 2_500, 10_000)
     max_hands: int = 4
+    hit_soft_17: bool = False  # The dealer stands on all 17s, or hits a soft one.
+    surrender: bool = True  # Late surrender, as the first decision.
 
 
 RULES = Rules()
@@ -59,10 +61,14 @@ STAKES = (
 )
 STAKES_BY_NAME = {stakes.name: stakes for stakes in STAKES}
 
-# Fixed rules, printed on the felt. The dealer stands on all 17s and checks for
-# blackjack before the player acts. Doubling is allowed on any two cards, also
-# after a split. Split aces get one card each. Surrender is the first decision only.
-FELT = "Blackjack pays 3:2  ·  Dealer stands on all 17s  ·  Insurance pays 2:1"
+# Fixed rules: the dealer checks for blackjack before the player acts. Doubling is allowed on any
+# two cards, also after a split. Split aces get one card each. Surrender is the first decision
+# only. Blackjack pays 3:2 and insurance 2:1. The rest are options (rule_options): see Table.
+
+
+def dealer_line(rules):
+    """What the felt says about the dealer."""
+    return "Dealer hits soft 17" if rules.hit_soft_17 else "Dealer stands on all 17s"
 
 
 def chip_label(cents):

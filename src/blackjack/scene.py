@@ -300,7 +300,7 @@ TRAY = True  # The dealer's chips along the top of the table: a short table has 
 
 
 @functools.lru_cache(maxsize=12)
-def printed_rules(mode, theme="classic", zoom=1.0):
+def printed_rules(mode, theme="classic", zoom=1.0, hits_soft_17=False):
     """The lettering on the felt, covering LETTERING, so it can be left off."""
     scale = max(2.0, zoom)
     layer = pygame.Surface(
@@ -311,7 +311,8 @@ def printed_rules(mode, theme="classic", zoom=1.0):
     middle = LETTERING.w / 2
     look = THEMES[theme]
     _arc_text(layer, title, 21, look.title, (middle, 54), 1300, scale, "Bold")
-    rule = "Dealer stands on all 17s" + ("  ·  Insurance pays 2 to 1" if betting else "")
+    dealer = "Dealer hits soft 17" if hits_soft_17 else "Dealer stands on all 17s"
+    rule = dealer + ("  ·  Insurance pays 2 to 1" if betting else "")
     _arc_text(layer, rule, 13, look.rules, (middle, 81), 1330, scale)
     layer = pygame.transform.smoothscale(
         layer, (round(LETTERING.w * zoom), round(LETTERING.h * zoom))

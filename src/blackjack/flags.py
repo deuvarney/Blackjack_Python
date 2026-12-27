@@ -36,6 +36,12 @@ FLAGS = {
         91,
         "Wide-screen layout",
     ),
+    "rule_options": Flag(
+        True,
+        "Choose the number of decks, whether the dealer hits soft 17 and whether you may surrender",
+        93,
+        "Table rules",
+    ),
     "how_to_play": Flag(
         True,
         "A ? button next to the settings that explains the game and its keys",

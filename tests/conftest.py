@@ -11,6 +11,7 @@ from blackjack import storage  # noqa: E402
 from blackjack import table as table_module  # noqa: E402
 from blackjack.cards import Card, Shoe  # noqa: E402
 from blackjack.round import Round  # noqa: E402
+from blackjack.rules import RULES  # noqa: E402
 
 
 def cards(*texts):
@@ -35,8 +36,8 @@ def no_computer_players(monkeypatch):
 def stacked_round():
     """A round dealt from a stacked shoe: player, dealer, player, dealer, then hits."""
 
-    def deal(*texts, bet=1000, balance=100_000):
+    def deal(*texts, bet=1000, balance=100_000, rules=RULES):
         shoe = Shoe(random.Random(1), stacked=cards(*texts))
-        return Round(shoe, bet, SimpleNamespace(balance=balance))
+        return Round(shoe, bet, SimpleNamespace(balance=balance), rules)
 
     return deal

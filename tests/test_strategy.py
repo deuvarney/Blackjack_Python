@@ -2,11 +2,14 @@
 https://wizardofodds.com/games/blackjack/strategy/4-decks/ (stand on soft 17, with
 double after split)."""
 
+from dataclasses import replace
+
 import pytest
 from conftest import cards
 
 from blackjack.hand import Hand
 from blackjack.round import Action
+from blackjack.rules import RULES
 from blackjack.strategy import advise, chart
 
 UP = range(1, 11)  # An ace is 1.
@@ -88,3 +91,49 @@ def test_advice_falls_back_when_an_action_is_not_allowed(stacked_round):
 
 def test_never_insure(stacked_round):
     assert advise(stacked_round("10", "A", "9", "7")) is Action.DECLINE
+
+
+def test_the_chart_for_a_dealer_who_hits_soft_17_differs_in_exactly_six_cells():
+    """The same wizardofodds source lists these as the only changes (stand-on-17 to hit-on-17)."""
+    changed = {}
+    for up in UP:
+        for total in range(5, 21):
+            for soft in (False, True):
+                if soft and total < 13:
+                    continue
+                hand = hand_of(total, soft)
+                stands, hits = chart(hand, up, False), chart(hand, up, False, True)
+                if stands != hits:
+                    changed["soft" if soft else "hard", total, up] = (stands, hits)
+        for value in range(1, 11):
+            rank = "A" if value == 1 else str(value)
+            stands, hits = (
+                chart(Hand(cards(rank, rank)), up, True),
+                chart(Hand(cards(rank, rank)), up, True, True),
+            )
+            if stands != hits:
+                changed["pair", value, up] = (stands, hits)
+    assert changed == {
+        ("hard", 11, 1): ("H", "D"),
+        ("hard", 15, 1): ("H", "Rh"),
+        ("hard", 17, 1): ("S", "Rs"),
+        ("soft", 18, 2): ("S", "Ds"),
+        ("soft", 19, 6): ("S", "Ds"),
+        ("pair", 8, 1): ("P", "Rp"),
+    }
+
+
+def test_advice_for_a_dealer_who_hits_soft_17(stacked_round):
+    rules = replace(RULES, hit_soft_17=True)
+    round_ = stacked_round("6", "A", "5", "7", rules=rules)
+    round_.act(Action.DECLINE)
+    assert advise(round_) is Action.DOUBLE  # 11 against an ace.
+    no_surrender = stacked_round("10", "A", "7", "7", rules=replace(rules, surrender=False))
+    no_surrender.act(Action.DECLINE)
+    assert advise(no_surrender) is Action.STAND  # 17 against an ace, with no surrender.
+    surrenders = stacked_round("10", "A", "7", "7", rules=rules)
+    surrenders.act(Action.DECLINE)
+    assert advise(surrenders) is Action.SURRENDER
+    eights = stacked_round("8", "A", "8", "7", rules=replace(rules, surrender=False))
+    eights.act(Action.DECLINE)
+    assert advise(eights) is Action.SPLIT
