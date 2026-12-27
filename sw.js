@@ -1,7 +1,7 @@
 // The service worker: lets the game open and play with no connection after one visit.
 // tools/build_web.py fills in VERSION and SHELL_FILES. It is a new version, and so is offered
 // to players as an update, whenever any file of the game changes.
-const VERSION = "1f34196f7ed9";
+const VERSION = "1c6975ba6f06";
 const SHELL_FILES = ["./", "src.tar.gz", "favicon.png", "apple-touch-icon.png", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 const SHELL = `blackjack-shell-${VERSION}`; // The page and the game, replaced on every update.
 const RUNTIME = "blackjack-runtime"; // pygbag's Python and pygame, which its address versions.
