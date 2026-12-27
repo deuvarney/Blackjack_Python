@@ -18,6 +18,10 @@
 | Project | Web page with a loading screen, its own icon and no click to start | #45 |
 | Look | Drawn at the screen's resolution; resizable window and fullscreen | #47 |
 | Project | One required check with a skip label for browser tests; types and coverage; MIT licence; page description, link preview and icons; README picture and diagram; protected master | #53–#58 |
+| Fixes | A hand's total shows as soon as its own cards land | #52 |
+| Look | The shoe is shown being reshuffled | #50 |
+| Play | Statistics screen: record and bankroll chart (T) | #67 |
+| Project | Installable and playable offline in the browser | #68 |
 
 ## Planned
 
@@ -31,6 +35,6 @@
 
 ## Ideas, not yet filed
 
-- Statistics: hands played, win rate, biggest win, bankroll over time.
+- Statistics: a way to clear the record; a record for simple mode.
 - Card counting practice.
 - Daily challenges from a seeded shoe.
