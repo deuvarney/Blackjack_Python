@@ -1,6 +1,9 @@
 """Render the layers of the portraits used in the game: lit, sculpted heads.
 
-    uv run --group art python tools/render_avatars.py [name ...]
+    uv run --group art python tools/render_avatars.py [--classic] [name ...]
+
+The default makes the current portraits (src/assets/avatars); --classic makes the first ones
+(src/assets/avatars/classic) that the game still draws without the portraits_v2 flag.
 
 Each character is a height field (how far every point stands towards the viewer) built from
 ellipsoids and ridges, then lit with a key light, fill, rim light, cast shadows and ambient
@@ -23,7 +26,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame  # noqa: E402
 
-from blackjack.avatars import DOWN, FACES, SOURCE_SIZE, ZOOM  # noqa: E402
+from blackjack.avatars import CLASSIC_FACES, DOWN, FACES, SOURCE_SIZE, ZOOM  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / "src" / "assets" / "avatars"
 SMOOTH = 3  # Rendered this much larger, then averaged down.
@@ -37,16 +40,35 @@ class Person(NamedTuple):
     width: float = 1.0  # Of the jaw.
     stubble: float = 0.0
     freckles: float = 0.0
+    # What makes a face older, all from 0 to 1 and none of them in the classic portraits.
+    age: float = 0.0  # Lines, bags under the eyes.
+    grey: float = 0.0  # Silver in the hair, beard and brows.
+    heavy: float = 0.0  # A stronger brow, hollower cheeks.
+    moustache: float = 0.0
+    beard: float = 0.0
+    recede: float = 0.0  # The hairline at the temples.
+    long: float = 0.0  # Hair that falls past the jaw.
 
 
-# Skin, hair and face colours are in blackjack.avatars.FACES, which the game draws from too.
+# Skin, hair and face colours are in blackjack.avatars (FACES and CLASSIC_FACES), which the game
+# draws from too.
 PEOPLE = {
+    "dealer": Person("slick", (236, 236, 232), (0, 0, 0), 1.06, 0.0, 0.0, 0.8, 0.7, 0.6, 0.9),
+    "ruby": Person("bob", (30, 92, 108), (92, 74, 58), 0.95, 0.0, 0.45, 0.45, 0.1, 0.3, long=1.0),
+    "max": Person(
+        "short", (128, 44, 40), (52, 68, 88), 1.1, 0.0, 0.0, 0.7, 0.5, 0.8, 0.8, 0.85, 1.0
+    ),
+    "iris": Person("bun", (86, 60, 128), (60, 84, 72), 0.93, 0.0, 0.0, 0.6, 0.6, 0.5),
+    "sam": Person("curls", (44, 96, 64), (96, 62, 70), 1.04, 0.0, 0.0, 0.55, 0.3, 0.7, 0.0),
+}
+CLASSIC_PEOPLE = {
     "dealer": Person("slick", (236, 236, 232), (0, 0, 0), 1.04, 0.18),
     "ruby": Person("bob", (30, 92, 108), (92, 74, 58), 0.92, 0.0, 0.5),
     "max": Person("short", (128, 44, 40), (52, 68, 88), 1.06, 0.55),
     "iris": Person("bun", (86, 60, 128), (60, 84, 72), 0.9),
     "sam": Person("curls", (44, 96, 64), (96, 62, 70), 1.0, 0.3),
 }
+STYLES = {"": (PEOPLE, FACES), "classic": (CLASSIC_PEOPLE, CLASSIC_FACES)}
 
 
 class Canvas:
@@ -174,7 +196,11 @@ def body(person, look, size):
     skin = look.skin
     fine = noise(size, max(2, size // 190), 5)
     if person.style == "bob":  # Hair behind the neck.
-        c.put(c.ellipsoid(0, -0.08, -0.24, 0.47, 0.62, 0.3), shade_of(look.hair, 0.7), 0.25, 20)
+        reach = 0.62 + 0.36 * person.long
+        back = c.ellipsoid(
+            0, -0.08 + 0.18 * person.long, -0.24, 0.47 + 0.05 * person.long, reach, 0.3
+        )
+        c.put(back, shade_of(look.hair, 0.7), 0.25, 20)
 
     torso = c.ellipsoid(0, 1.05, -0.3, 1.0, 0.57, 0.34)
     c.put(torso, person.shirt, 0.08, 10)
@@ -257,6 +283,12 @@ def head(person, look, size, nose=True):
             0.024 * np.exp(-(((c.x - side * 0.21) / 0.085) ** 2 + ((c.y - 0.02) / 0.065) ** 2))
         )
 
+    for side in (-1, 1):  # A stronger brow, and hollows under the cheekbones.
+        brow_ridge = ((c.x - side * 0.13) / 0.12) ** 2 + ((c.y - eye_y + 0.075) / 0.03) ** 2
+        c.raise_by(0.03 * person.heavy * np.exp(-brow_ridge))
+        hollow = ((c.x - side * 0.2) / 0.07) ** 2 + ((c.y - 0.13) / 0.08) ** 2
+        c.raise_by(-0.03 * person.heavy * np.exp(-hollow))
+
     # Skin colour: uneven, warmer on cheeks and nose.
     on_skin = c.skin
     c.colour *= (1 + on_skin * (broad * 0.02 + fine * 0.012))[..., None]
@@ -275,6 +307,10 @@ def head(person, look, size, nose=True):
         d, _ = c.along([(side * 0.078, 0.09), (side * 0.13, 0.165), (side * 0.145, 0.225)])
         c.paint(np.clip(1 - d / 0.016, 0, 1) * 0.22 * on_skin, shade_of(skin, 0.68))
 
+    if person.age:
+        age_lines(c, person, skin, on_skin, eye_y)
+    facial = facial_hair(c, person, look, fine)
+
     if nose:
         c.ridge([(0, -0.125), (0, 0.0), (0, 0.075)], 0.056, 0.048)
         c.raise_by(0.06 * np.exp(-((c.x / 0.046) ** 2 + ((c.y - 0.077) / 0.036) ** 2)))
@@ -284,7 +320,68 @@ def head(person, look, size, nose=True):
             c.paint(c.oval(side * 0.035, 0.12, 0.022, 0.01, 0.4) * 0.8, shade_of(skin, 0.36))
 
     add_hair(c, person, look, shape, fine)
+    if person.grey:
+        silver(c, person, facial, fine)
     return c
+
+
+def age_lines(c, person, skin, on_skin, eye_y):
+    """Bags, crow's feet, creases on the forehead and deeper lines round the mouth."""
+    age, dark = person.age, shade_of(skin, 0.66)
+    for side in (-1, 1):
+        bag = c.oval(side * 0.14, eye_y + 0.078, 0.085, 0.022, 0.6)
+        c.paint(bag * 0.2 * age * on_skin, shade_of(skin, 0.72))
+        puff = ((c.x - side * 0.14) / 0.08) ** 2 + ((c.y - eye_y - 0.062) / 0.02) ** 2
+        c.raise_by(0.012 * age * np.exp(-puff))
+        for k in (-1, 0, 1):  # Crow's feet fanning out from the corner of the eye.
+            line = [(side * 0.222, eye_y + 0.012 * k), (side * 0.29, eye_y + 0.05 * k - 0.008)]
+            d, _ = c.along(line)
+            c.paint(np.clip(1 - d / 0.007, 0, 1) * 0.2 * age * on_skin, dark)
+        d, _ = c.along([(side * 0.11, 0.245), (side * 0.128, 0.315)])  # Mouth to chin.
+        c.paint(np.clip(1 - d / 0.011, 0, 1) * 0.2 * age * on_skin, dark)
+        d, _ = c.along([(side * 0.078, 0.09), (side * 0.13, 0.165), (side * 0.145, 0.225)])
+        c.raise_by(-0.012 * age * np.clip(1 - d / 0.02, 0, 1))  # Nose to mouth, deeper.
+        c.paint(np.clip(1 - d / 0.016, 0, 1) * 0.16 * age * on_skin, dark)
+    for k, y in enumerate((-0.335, -0.292)):  # Forehead.
+        arch = y + 0.014 * np.cos(c.x * 7 + k) + 0.05 * c.x**2
+        reach = np.clip((0.21 - np.abs(c.x)) / 0.05, 0, 1)
+        c.paint(np.clip(1 - np.abs(c.y - arch) / 0.006, 0, 1) * reach * 0.13 * age * on_skin, dark)
+
+
+def facial_hair(c, person, look, fine):
+    """A moustache and a beard. Returns how much of each pixel they cover."""
+    covered = np.zeros(c.x.shape, np.float32)
+    if not (person.moustache or person.beard):
+        return covered
+    tone = (
+        np.asarray(look.hair, np.float32)
+        * (1 + 0.25 * noise(c.size, max(2, c.size // 110), 41))[..., None]
+    )
+    on_skin = c.skin > 0.5
+    if person.beard:  # From the sideburns round the jaw, and up to the lip.
+        edge = noise(c.size, max(2, c.size // 40), 13) * 0.012
+        line = 0.03 + 0.17 * (1 - np.clip((np.abs(c.x) - 0.08) / 0.25, 0, 1)) ** 1.4 + edge
+        covered = np.maximum(covered, np.clip((c.y - line) / 0.014, 0, 1) * on_skin)
+        covered *= person.beard
+    if person.moustache:
+        line = [(-0.125, 0.172), (-0.05, 0.152), (0, 0.158), (0.05, 0.152), (0.125, 0.172)]
+        d, _ = c.along(line)
+        covered = np.maximum(
+            covered, np.clip((0.03 - d) / 0.012, 0, 1) * person.moustache * on_skin
+        )
+    c.raise_by(covered * 0.012)
+    c.paint(covered * 0.95, tone, 0.2, 22)
+    return covered
+
+
+def silver(c, person, facial, fine):
+    """Grey in the hair, strongest at the temples, with streaks, and in beard and brows."""
+    hairy = ((c.skin < 0.5) & (c.z > EMPTY + 1)) | (facial > 0.3)
+    streaks = noise(c.size, c.size // 22, 51)
+    temples = np.clip((np.abs(c.x) - 0.12) / 0.24, 0, 1) ** 1.5
+    amount = person.grey * (0.04 + 1.15 * temples + 0.3 * streaks * (0.3 + temples))
+    tone = np.asarray((196, 196, 202), np.float32) * (1 + 0.16 * fine)[..., None]
+    c.paint(np.clip(amount, 0, 1) * hairy * 0.9, tone)
 
 
 def add_hair(c, person, look, shape, fine):
@@ -315,7 +412,10 @@ def add_hair(c, person, look, shape, fine):
         cap = c.ellipsoid(0, -0.2, 0.0, 0.355 + lift, 0.43 + lift, 0.41 + lift)
         line = {
             "slick": -0.44 + 0.17 * np.abs(off) ** 6 + 0.02 * np.cos(off * 9),
-            "short": -0.415 + 0.2 * np.abs(off) ** 8 + fine * 0.008,
+            "short": -0.415
+            + 0.2 * np.abs(off) ** 8
+            + fine * 0.008
+            - 0.075 * person.recede * np.exp(-(((np.abs(off) - 0.62) / 0.22) ** 2)),
             "bun": -0.45 + 0.24 * off**4,
             "bob": -0.33 - 0.14 * off + 0.05 * off**2,  # A side-swept fringe.
         }[style]
@@ -328,9 +428,12 @@ def add_hair(c, person, look, shape, fine):
             # The sides open around the face and tuck in towards the chin.
             opening = 0.92 - 0.2 * np.clip((c.y + 0.1) / 0.35, 0, 1) + 0.006 * strands
             region = (c.y < line + 0.014 * strands) | (
-                (np.abs(off) > opening) & (c.y < 0.24 + 0.03 * wobble)
+                (np.abs(off) > opening)
+                & (c.y < 0.24 + 0.24 * person.long + 0.03 * wobble + 0.014 * np.sin(c.y * 30))
             )
-            curtain = c.ellipsoid(0, -0.1, -0.02, 0.45, 0.53, 0.4)
+            curtain = c.ellipsoid(
+                0, -0.1 + 0.2 * person.long, -0.02, 0.45, 0.53 + 0.3 * person.long, 0.4
+            )
             cap = np.maximum(cap, curtain)
         else:
             region = region | (c.y < line + 0.007 * strands)
@@ -444,9 +547,10 @@ def rgba(colour, alpha):
     return np.dstack([colour, alpha * 255]).astype(np.uint8)
 
 
-def layers(name):
+def layers(name, style=""):
     """The still layer, the head and the nose, each as an RGBA array."""
-    person, look = PEOPLE[name], FACES[name]
+    people, faces = STYLES[style]
+    person, look = people[name], faces[name]
     size = SOURCE_SIZE["dealer" if name == "dealer" else "seat"]
     big = size * SMOOTH
 
@@ -479,17 +583,20 @@ def layers(name):
     )
 
 
-def render(name):
-    sheet = np.ascontiguousarray(np.concatenate(layers(name), axis=1))
+def render(job):
+    name, style = job
+    sheet = np.ascontiguousarray(np.concatenate(layers(name, style), axis=1))
     height, width = sheet.shape[:2]
     image = pygame.image.frombuffer(sheet.tobytes(), (width, height), "RGBA")
-    pygame.image.save(image, OUT / f"{name}.png")
+    pygame.image.save(image, OUT / style / f"{name}.png")
     return name
 
 
 if __name__ == "__main__":
-    OUT.mkdir(parents=True, exist_ok=True)
-    names = sys.argv[1:] or list(PEOPLE)
+    arguments = sys.argv[1:]
+    style = "classic" if "--classic" in arguments else ""
+    names = [a for a in arguments if not a.startswith("--")] or list(PEOPLE)
+    (OUT / style).mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=min(len(names), os.cpu_count() or 2)) as pool:
-        for name in pool.map(render, names):
+        for name in pool.map(render, [(name, style) for name in names]):
             print("rendered", name)

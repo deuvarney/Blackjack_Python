@@ -310,7 +310,7 @@ def test_every_face_can_pull_every_expression():
     make_game()
     for persona in [*avatars.PEOPLE.values(), avatars.DEALER]:
         source = avatars.SOURCE_SIZE["dealer" if persona == avatars.DEALER else "seat"]
-        assert [layer.get_size() for layer in avatars.layers(persona.sheet)] == [(source,) * 2] * 3
+        assert [layer.get_size() for layer in avatars.layers(persona)] == [(source,) * 2] * 3
         for expression in avatars.EXPRESSIONS:
             mood = avatars.Mood(1)
             for gaze in (-1, 0, 1):
@@ -351,6 +351,46 @@ def test_a_head_only_leaves_its_frame_when_the_player_leans_in():
         _, leaning = avatars.parts(persona, {**pose, "pop": 1.0})
         assert outside_the_circle(resting) == 0
         assert outside_the_circle(leaning) > 100
+
+
+def test_with_portraits_v2_a_head_is_out_of_its_frame_all_the_time():
+    make_game()
+    mood = avatars.Mood(1, rest=avatars.OUT_AT_REST)
+    mood.lean_at = 1000.0
+    pops = [mood.update(frame / 60, "neutral")["pop"] for frame in range(600)]
+    assert min(pops) > 0.8  # From the first frame, and for good.
+    calm = avatars.Mood(1, rest=avatars.OUT_AT_REST)
+    assert all(calm.update(frame / 60, "neutral", calm=True)["pop"] > 0.8 for frame in range(300))
+    for persona in avatars.PEOPLE.values():
+        pose = {**avatars.Mood(1).update(0.0, "neutral"), "pop": avatars.OUT_AT_REST}
+        assert outside_the_circle(avatars.parts(persona, pose)[1]) > 100
+
+
+def test_a_head_leans_further_out_than_it_rests():
+    mood = avatars.Mood(1, rest=avatars.OUT_AT_REST)
+    mood.lean_at = 1.0
+    pops = [mood.update(frame / 60, "neutral")["pop"] for frame in range(240)]
+    assert max(pops) > 0.97 and pops[-1] < 0.9
+
+
+def test_the_game_draws_the_classic_portraits_without_the_flag():
+    modern = Game(store=MemoryStore(), flags=Flags.parse("portraits_v2"))
+    classic = Game(store=MemoryStore(), flags=Flags.parse("-portraits_v2"))
+    assert modern.view.people is avatars.PEOPLE and classic.view.people is avatars.CLASSIC_PEOPLE
+    assert classic.view.dealer_persona.classic and not modern.view.dealer_persona.classic
+    assert all(mood.rest == 0 for mood in classic.view.moods.values())
+    assert all(mood.rest == avatars.OUT_AT_REST for mood in modern.view.moods.values())
+    for persona in [*avatars.CLASSIC_PEOPLE.values(), avatars.CLASSIC_DEALER]:
+        assert avatars.layers(persona)[1] is not avatars.layers(persona._replace(classic=False))[1]
+
+
+def test_a_head_keeps_its_shadow_while_its_picture_is_unchanged():
+    make_game()
+    persona = avatars.PEOPLE["left_in"]
+    pose = {**avatars.Mood(1).update(0.0), "pop": 1.0}
+    _, front = avatars.parts(persona, pose, 1.0)
+    first = avatars.cast(persona, pose, 1.0, front)
+    assert avatars.cast(persona, dict(pose), 1.0, front) is first
 
 
 def test_leaning_in_comes_and_goes_smoothly():

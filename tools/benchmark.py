@@ -1,6 +1,6 @@
 """How long a frame takes, and where the time goes. Run before and after a speed change.
 
-uv run python tools/benchmark.py [--frames N]
+uv run python tools/benchmark.py [--frames N] [--flags a,-b]
 
 Measures CPU time of the process, which is steadier than the clock on a busy machine. Draws with SDL's dummy driver, so there is no window and no GPU: the numbers are for comparing
 one version with another on the same machine, not for what a player will see. The browser is
@@ -20,6 +20,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from blackjack import view  # noqa: E402
+from blackjack.flags import Flags  # noqa: E402
 from blackjack.game import Game  # noqa: E402
 from blackjack.storage import MemoryStore  # noqa: E402
 
@@ -61,9 +62,11 @@ def run(game, frames, label):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--frames", type=int, default=300)
-    frames = parser.parse_args().frames
+    parser.add_argument("--flags", default="")
+    arguments = parser.parse_args()
+    frames, flags = arguments.frames, arguments.flags
     timed(SPENT)
-    game = Game(store=MemoryStore())
+    game = Game(store=MemoryStore(), flags=Flags.parse(flags))
     game.table.configure("bots", 4)
     print(
         f"{frames} frames per row; ms per frame; the brackets are ms per frame spent in each part"
