@@ -22,12 +22,12 @@
 | Look | The shoe is shown being reshuffled | #50 |
 | Play | Statistics screen: record and bankroll chart (T) | #67 |
 | Project | Installable and playable offline in the browser | #68 |
-| Fixes | A browser that refuses to save no longer stops the game; it says so | see PR |
-| Project | Feature flags (`--flags`, `?flags=`); the browser and desktop run the same pygame-ce | see PR |
-| Play | Clear the record; a record for simple mode; reduced motion | see PR |
-| Play | Adaptive quality: lights and faces ease off when frames come late (`adaptive_quality`, off) | #51 |
-| Play | Higher-stakes tables that unlock as the bankroll grows (`high_stakes`, off) | #27 |
-| Look | More mature portraits whose heads always lean out (`portraits_v2`, on) | #40 |
+| Fixes | A browser that refuses to save no longer stops the game; it says so | #76 |
+| Project | Feature flags (`--flags`, `?flags=`); the browser and desktop run the same pygame-ce | #77, #79 |
+| Play | Clear the record; a record for simple mode; reduced motion | #81, #83 |
+| Play | Adaptive quality: lights and faces ease off when frames come late (`adaptive_quality`, off) | #51, #84 |
+| Play | Higher-stakes tables that unlock as the bankroll grows (`high_stakes`, off) | #27, #85 |
+| Look | More mature portraits whose heads always lean out (`portraits_v2`, on) | #40, #86 |
 
 ## Planned
 
