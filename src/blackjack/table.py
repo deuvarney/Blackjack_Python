@@ -63,6 +63,11 @@ class Table:
         return default
 
     @property
+    def save_problem(self):
+        """Why progress is not being kept, or None."""
+        return self.store.problem
+
+    @property
     def simple(self):
         return self.mode == "simple"
 
