@@ -11,6 +11,7 @@ from .animation import PACES, REDUCED_PACE, Animator
 from .canvas import Canvas
 from .cards import Shoe
 from .flags import Flags
+from .quality import Quality
 from .round import Action
 from .rules import RULES
 from .strategy import advise
@@ -68,6 +69,7 @@ class Game:
     def __init__(self, store=None, rng=None, stacked=(), dev=False, flags=None):
         pygame.init()
         self.flags = flags or Flags()
+        self.quality = Quality(self.flags["adaptive_quality"])
         self.window, self.fullscreen = None, False
         if sys.platform == "emscripten":
             screen = pygame.display.set_mode(_browser_size())
@@ -274,6 +276,7 @@ class Game:
 
     def update(self, dt=0.0):
         self.fit(dt)
+        self.quality.update(dt)
         for event in pygame.event.get():
             self.handle(event)
         if self.animator.update(dt):
@@ -302,6 +305,7 @@ class Game:
             menu=self.menu,
             removing=removing,
             confirming=self.confirm_reset,
+            quality=self.quality,
         )
         if self.window:
             self.window.flip()
