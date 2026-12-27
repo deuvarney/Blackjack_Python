@@ -1,6 +1,7 @@
 name: test
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [master]
   workflow_call:
@@ -8,29 +9,56 @@ on:
 permissions:
   contents: read
 
+# Newer pushes to a pull request replace its running check. Pushes to master and deploys finish.
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  lint:
-    name: Ruff
+  # The one check that master requires. Keep its name in step with the branch protection.
+  check:
+    name: Check
     runs-on: ubuntu-latest
+    env:
+      # Browser tests run unless a person put the skip-e2e label on the pull request.
+      E2E: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-e2e') }}
     steps:
     - uses: actions/checkout@v7
     - uses: astral-sh/setup-uv@v10.4.2
     - run: uv run --locked ruff check .
     - run: uv run --locked ruff format --check .
-
-  unit:
-    name: Unit and end-to-end tests
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-    - uses: astral-sh/setup-uv@v10.4.2
     - run: uv run --locked pytest
+    - name: Build the web version
+      run: uv run --locked python tools/build_web.py
+    - name: Note the skipped tests
+      if: env.E2E != 'true'
+      run: echo "::warning::Browser tests were skipped (skip-e2e label)"
+    - name: Install the browser
+      if: env.E2E == 'true'
+      run: uv run --locked --group web playwright install --with-deps chromium
+    - name: Browser tests
+      if: env.E2E == 'true'
+      run: uv run --locked --group web pytest -m web
 
-  web:
-    name: Web build smoke test
+  # Records whether the browser tests ran, so a skipped pull request cannot be merged unnoticed.
+  label:
+    name: Mark skipped browser tests
+    needs: check
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
     steps:
-    - uses: actions/checkout@v7
-    - uses: astral-sh/setup-uv@v10.4.2
-    - run: uv run --locked --group web playwright install --with-deps chromium
-    - run: uv run --locked --group web pytest -m web
+    - name: Record whether the browser tests ran
+      continue-on-error: true  # Pull requests from forks get a read-only token.
+      env:
+        GH_TOKEN: ${{ github.token }}
+        LABELS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
+        SKIPPED: ${{ contains(github.event.pull_request.labels.*.name, 'skip-e2e') }}
+        RESULT: ${{ needs.check.result }}
+      run: |
+        if [ "$SKIPPED" = true ]; then
+          gh api "$LABELS" -f "labels[]=e2e-not-run"
+        elif [ "$RESULT" = success ]; then
+          gh api -X DELETE "$LABELS/e2e-not-run" || true
+        fi

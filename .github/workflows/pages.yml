@@ -2,16 +2,26 @@ name: pages
 on: [workflow_dispatch]
 
 permissions:
-  contents: write
+  contents: read
+
+# A deploy is never cancelled halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   test:
     uses: ./.github/workflows/test.yml
+    permissions:  # What the called workflow asks for.
+      contents: read
+      pull-requests: write
 
   deploy:
     name: Build and publish the web version
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
     - uses: actions/checkout@v7
     - uses: astral-sh/setup-uv@v10.4.2

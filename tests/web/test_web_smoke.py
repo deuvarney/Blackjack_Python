@@ -1,7 +1,7 @@
 """Build the web version and check that it starts and plays in a headless browser.
 
 Python errors don't reach the browser console by themselves, so src/main.py must send them there
-and log "game: started" (see the skill's references/tooling.md).
+and log "game: started".
 
 Needs network access (pygbag loads its runtime from a CDN). Run with:
     uv run --group web pytest -m web

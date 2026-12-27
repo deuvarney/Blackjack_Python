@@ -70,4 +70,6 @@ docs/ROADMAP.md
 
 - One GitHub issue per change; a pull request closes its issues.
 - Every bug fix comes with a test that failed before it.
-- Deployment is manual: the `pages` workflow.
+- Deployment is manual: the `pages` workflow. It runs the `test` workflow first.
+- CI is one job, **Check**, and master requires it. Keep its name if you rename the job, or the requirement waits forever.
+- The label `skip-e2e` skips the browser steps on a pull request. Only a person adds it. `e2e-not-run` marks the pull request until the browser tests have run and passed.
