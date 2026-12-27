@@ -149,6 +149,8 @@ class Table:
 
     def _daily_hand_done(self):
         run = self.daily
+        if run is None:
+            return
         run.hands += 1
         if run.hands >= daily.HANDS or self.balance < self.rules.min_bet:
             run.finished, run.final = True, self.balance

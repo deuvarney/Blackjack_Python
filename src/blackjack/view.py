@@ -901,6 +901,11 @@ class View:
             canvas.text(
                 money(table.balance), 26, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 176)
             )
+        else:
+            score = table.daily_scores.get(today.isoformat())
+            canvas.text("TODAY", 10, ui.MUTED, "Bold", midtop=(MENU.centerx, MENU.y + 160))
+            words = "Not played yet" if score is None else money(score)
+            canvas.text(words, 26, ui.WHITE, "Bold", midtop=(MENU.centerx, MENU.y + 176))
         streak = daily.streak(table.daily_scores, today)
         canvas.text(
             f"Streak: {streak} day{'s' if streak != 1 else ''}",
