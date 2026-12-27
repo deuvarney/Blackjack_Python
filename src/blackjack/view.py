@@ -460,7 +460,7 @@ class View:
             self.lights.shower(canvas)
         if news:
             self.announce(news)
-        self.top_bar(table.theme, note, dev)
+        self.top_bar(table.theme, note, dev, table.save_problem)
         self.money(table, busy)
         # While the dealer plays out, show the finished hand's buttons, all greyed.
         waiting = busy and table.round is not None and table.round.over
@@ -842,7 +842,7 @@ class View:
 
     # The controls
 
-    def top_bar(self, theme, note, dev):
+    def top_bar(self, theme, note, dev, unsaved=None):
         canvas = self.canvas
         accent = THEMES[theme].accent
         pulse = 0.75 + 0.25 * math.sin(self.time * 1.6)
@@ -852,6 +852,8 @@ class View:
         canvas.suit("S", (32, 30), 22, ui.mix(accent, ui.WHITE, 0.25))
         if dev:
             canvas.text("DEV: nothing is saved", 9, ui.BAD, topleft=(logo.x, 47))
+        elif unsaved:
+            canvas.text("Can't save your progress here", 10, ui.AMBER, topleft=(logo.x, 47))
         if note:
             canvas.text(note, 13, ui.AMBER, midleft=(24, 84))
         track = pygame.Rect(761, 11, 194, 40)

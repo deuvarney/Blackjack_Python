@@ -186,3 +186,23 @@ def test_a_new_version_is_offered_and_waits_to_be_accepted(site, tmp_path):
             browser.close()
     finally:
         worker.write_text(original)
+
+
+def test_a_hand_can_be_played_when_the_browser_refuses_to_save(site, tmp_path):
+    console = []
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": SIZE[0], "height": SIZE[1]})
+        page.on("console", lambda message: console.append(message.text))
+        page.add_init_script(  # What a full or switched-off store does.
+            "Storage.prototype.setItem = function () { throw new Error('QuotaExceededError'); }"
+        )
+        page.goto(site)
+        wait_for_table(page, tmp_path, console)
+        page.mouse.click(*DEAL, delay=200)
+        page.wait_for_timeout(1500)
+        page.keyboard.press("s")
+        page.wait_for_timeout(8000)
+        assert not [line for line in console if "Traceback" in line], "\n".join(console)
+        assert page.evaluate("localStorage.getItem('blackjack.v1')") is None
+        browser.close()
