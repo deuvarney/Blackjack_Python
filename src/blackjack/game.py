@@ -32,9 +32,9 @@ KEYS = {
     pygame.K_y: "insure",
     pygame.K_i: "insure",
     pygame.K_n: "decline",
-    pygame.K_1: "chip5",
-    pygame.K_2: "chip25",
-    pygame.K_3: "chip100",
+    pygame.K_1: "slot0",
+    pygame.K_2: "slot1",
+    pygame.K_3: "slot2",
     pygame.K_BACKSPACE: "clear",
     pygame.K_RETURN: "deal",
     pygame.K_KP_ENTER: "deal",
@@ -81,7 +81,7 @@ class Game:
         self.canvas = Canvas(screen, view.SIZE)
         self.checked_at = 0.0
         shoe = Shoe(rng or random.Random(), RULES.decks, RULES.penetration, stacked)
-        self.table = Table(shoe, store or storage.default_store())
+        self.table = Table(shoe, store or storage.default_store(), tables=self.flags["high_stakes"])
         self.view = view.View(self.canvas)
         self.sounds = {
             name: assets.sound(name, volume)
@@ -267,6 +267,8 @@ class Game:
         elif event.type == pygame.KEYDOWN and event.key in KEYS:
             remove = bool(getattr(event, "mod", 0) & pygame.KMOD_SHIFT)
             name = KEYS[event.key]
+            if name.startswith("slot"):  # The 1, 2 and 3 keys are the table's three chips.
+                name = f"chip{self.table.rules.chips[int(name[4:])] // 100}"
         else:
             return
         if self.animator.busy and not self.menu and name not in ("settings", "stats"):

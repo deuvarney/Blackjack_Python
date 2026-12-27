@@ -13,6 +13,7 @@ import pytest
 from blackjack import avatars, storage, themes, view
 from blackjack import game as game_module
 from blackjack.cards import Card
+from blackjack.flags import Flags
 from blackjack.game import Game
 from blackjack.hand import Hand
 from blackjack.storage import MemoryStore
@@ -950,3 +951,22 @@ def test_a_slow_game_still_plays_a_whole_round():
     game.table.add_chip(500)
     play_hands(game, 2)
     assert game.table.stats.hands == 2
+
+
+def test_the_number_keys_are_the_chips_of_the_table():
+    store = MemoryStore()
+    store.save({"balance": 3_000_000, "best": 3_000_000})
+    game = Game(store=store, flags=Flags.parse("high_stakes"))
+    pygame.event.clear()
+    game.configure("stakes", 2)
+    assert game.table.stakes == "High"
+    game.table.clear_bet()
+    key(game, pygame.K_3)
+    assert game.table.bet == 250_000
+
+
+def test_the_stakes_row_is_in_the_settings_only_when_the_flag_is_on():
+    on = Game(store=MemoryStore(), flags=Flags.parse("high_stakes"))
+    off = make_game()
+    assert any(b.name.startswith("set_stakes_") for b in view._menu_buttons(on.table, False))
+    assert not any(b.name.startswith("set_stakes_") for b in view._menu_buttons(off.table, False))
