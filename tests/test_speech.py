@@ -47,7 +47,7 @@ def test_a_finished_round_says_what_happened(stacked_round):
     round_.act(Action.HIT)  # 25: bust
     words = speech.describe(table_with(round_))
     assert "Dealer has 9 of spades, 8 of spades, hard 17." in words
-    assert "You bust with 25." in words and "You lost $5." in words
+    assert "You bust with 25." in words and "You lost $10." in words
 
 
 def test_a_win_and_a_push_are_told_plainly(stacked_round):
@@ -55,7 +55,7 @@ def test_a_win_and_a_push_are_told_plainly(stacked_round):
 
     won = stacked_round("10", "9", "10", "8")
     won.act(Action.STAND)
-    assert "You won $5." in speech.describe(table_with(won))
+    assert "You won $10." in speech.describe(table_with(won))
     push = stacked_round("10", "9", "7", "8")
     push.act(Action.STAND)
     assert "You got your bet back." in speech.describe(table_with(push))

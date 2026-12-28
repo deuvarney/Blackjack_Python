@@ -113,6 +113,8 @@ def test_web_build_starts(site, tmp_path):
         # frame on screen, so only the console can tell.
         page.wait_for_timeout(2000)
         assert any("game: started" in line for line in console), "main.py doesn't report errors"
+        # A screen reader is told what is on the table, in the page's live region.
+        assert "Place your bet" in page.inner_text("#live")
         # Deal a hand. The bankroll is then saved in the browser.
         page.mouse.click(*DEAL, delay=200)
         deadline = time.monotonic() + 15

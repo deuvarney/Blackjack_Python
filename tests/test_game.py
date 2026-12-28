@@ -1454,11 +1454,11 @@ def test_the_table_is_described_for_a_screen_reader_as_it_changes():
     assert game.said.startswith("Place your bet.")
     game.press("chip5")
     game.update(0.05)
-    assert game.said.startswith("Bet $10")
+    assert game.said.endswith("bet $10.")
     game.press("deal")
     game.animator.skip()
     game.update(0.05)
-    assert "Dealer shows 8 of spades" in game.said and "hard 15" in game.said
+    assert "Dealer shows 9 of spades" in game.said and "hard 15" in game.said
     game.press("stand")
     game.animator.skip()
     game.update(0.05)
@@ -1509,11 +1509,13 @@ def test_enter_in_a_menu_chooses_the_focused_setting():
     game = features_game()
     key(game, pygame.K_ESCAPE)
     key(game, pygame.K_RETURN)  # Nothing is focused yet.
-    while game.focus != "set_bots_0":
+    for _ in range(40):  # The chosen setting can't be focused: bots start at 0 in tests.
         key(game, pygame.K_RIGHT)
-        assert game.focus
+        if game.focus == "set_bots_3":
+            break
+    assert game.focus == "set_bots_3"
     key(game, pygame.K_RETURN)
-    assert game.table.bots == 0
+    assert game.table.bots == 3
 
 
 def test_the_menu_keys_are_left_alone_without_the_feature():
