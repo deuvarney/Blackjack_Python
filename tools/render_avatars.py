@@ -1,9 +1,10 @@
 """Render the layers of the portraits used in the game: lit, sculpted heads.
 
-    uv run --group art python tools/render_avatars.py [--classic] [name ...]
+    uv run --group art python tools/render_avatars.py [--classic | --hires] [name ...]
 
 The default makes the current portraits (src/assets/avatars); --classic makes the first ones
-(src/assets/avatars/classic) that the game still draws without the portraits_v2 flag.
+(src/assets/avatars/classic) that the game still draws without the portraits_v2 flag. --hires makes
+the dealer's larger layers (src/assets/avatars/hires), which the desktop uses on large screens.
 
 Each character is a height field (how far every point stands towards the viewer) built from
 ellipsoids and ridges, then lit with a key light, fill, rim light, cast shadows and ambient
@@ -68,7 +69,11 @@ CLASSIC_PEOPLE = {
     "iris": Person("bun", (86, 60, 128), (60, 84, 72), 0.9),
     "sam": Person("curls", (44, 96, 64), (96, 62, 70), 1.0, 0.3),
 }
-STYLES = {"": (PEOPLE, FACES), "classic": (CLASSIC_PEOPLE, CLASSIC_FACES)}
+STYLES = {
+    "": (PEOPLE, FACES),
+    "classic": (CLASSIC_PEOPLE, CLASSIC_FACES),
+    "hires": (PEOPLE, FACES),  # Only the dealer, at a larger size, for large high density screens.
+}
 
 
 class Canvas:
@@ -551,7 +556,9 @@ def layers(name, style=""):
     """The still layer, the head and the nose, each as an RGBA array."""
     people, faces = STYLES[style]
     person, look = people[name], faces[name]
-    size = SOURCE_SIZE["dealer" if name == "dealer" else "seat"]
+    size = SOURCE_SIZE[
+        "seat" if name != "dealer" else "dealer_hires" if style == "hires" else "dealer"
+    ]
     big = size * SMOOTH
 
     top = head(person, look, big)
@@ -594,8 +601,9 @@ def render(job):
 
 if __name__ == "__main__":
     arguments = sys.argv[1:]
-    style = "classic" if "--classic" in arguments else ""
-    names = [a for a in arguments if not a.startswith("--")] or list(PEOPLE)
+    style = "classic" if "--classic" in arguments else "hires" if "--hires" in arguments else ""
+    names = [a for a in arguments if not a.startswith("--")]
+    names = names or (["dealer"] if style == "hires" else list(PEOPLE))
     (OUT / style).mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=min(len(names), os.cpu_count() or 2)) as pool:
         for name in pool.map(render, [(name, style) for name in names]):

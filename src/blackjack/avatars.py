@@ -7,6 +7,7 @@ are drawn here, so every movement can ease from one pose to the next.
 import functools
 import math
 import random
+import sys
 from typing import NamedTuple
 
 import pygame
@@ -89,7 +90,7 @@ DEALER_IDLE = ("neutral", "neutral", "neutral", "smile")
 
 SIZE, DEALER_SIZE = 84, 122  # On screen.
 # The layers are this big, so that moves of a fraction of a screen pixel still show.
-SOURCE_SIZE = {"seat": SIZE * 3, "dealer": DEALER_SIZE * 2}
+SOURCE_SIZE = {"seat": SIZE * 3, "dealer": DEALER_SIZE * 2, "dealer_hires": DEALER_SIZE * 3}
 ZOOM, DOWN = 0.82, 0.02  # How the sculpture is framed.
 EYE_Y, MOUTH_Y, PIVOT_Y = -0.13, 0.215, 0.34
 # How quickly each part of a pose follows: the eyes dart, the head is heavier.
@@ -181,6 +182,10 @@ class Mood:
 def layers(persona):
     """The still layer, the head and the nose."""
     folder = assets.ASSETS / "avatars" / ("classic" if persona.classic else "")
+    # The dealer is the biggest face, so the one to show soft on a large high density screen. The
+    # browser never draws that big (WEB_MAX_SCALE), so it keeps the lighter sheet.
+    if persona.sheet == "dealer" and not persona.classic and sys.platform != "emscripten":
+        folder = folder / "hires"
     sheet = pygame.image.load(folder / f"{persona.sheet}.png").convert_alpha()
     size = sheet.get_height()
     return tuple(sheet.subsurface((n * size, 0, size, size)) for n in range(3))
