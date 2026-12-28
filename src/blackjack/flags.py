@@ -51,6 +51,9 @@ FLAGS = {
         95,
         "Daily challenge",
     ),
+    "accessibility": Flag(
+        True, "Menus by keyboard, and the table in words for a screen reader", 97, "Accessibility"
+    ),
     "how_to_play": Flag(
         True,
         "A ? button next to the settings that explains the game and its keys",

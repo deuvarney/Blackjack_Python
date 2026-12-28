@@ -209,7 +209,7 @@ def test_settings_are_saved_and_bad_values_ignored(tmp_path, monkeypatch):
     store.save({"bots": 9, "speed": "warp", "theme": 3, "sound": "no", "coach": 1})
     game = table(store)
     settings = (game.bots, game.speed, game.theme, game.sound, game.coach)
-    assert settings == (2, "normal", "neon", True, False)
+    assert settings == (2, "normal", "neon", "high", False)
     game.configure("bots", 4)
     game.configure("theme", "royale")
     game.configure("speed", "warp")

@@ -266,9 +266,9 @@ def test_the_settings_menu_by_mouse_and_keyboard():
     click(game, "set_speed_2")
     click(game, "set_theme_2")
     click(game, "set_lights_1")
-    click(game, "set_sound_1")
+    click(game, "set_sound_0")
     table = game.table
-    assert (table.bots, table.speed, table.theme, table.sound) == (3, "fast", "royale", False)
+    assert (table.bots, table.speed, table.theme, table.sound) == (3, "fast", "royale", "off")
     assert not table.lights
     assert game.animator.pace == 0.5
     key(game, pygame.K_RETURN)  # The table is not listening while the menu is open.
@@ -1446,3 +1446,101 @@ def test_the_dealer_has_larger_layers_on_the_desktop_only(monkeypatch):
     avatars.layers.cache_clear()
     assert desktop == avatars.SOURCE_SIZE["dealer_hires"]
     assert web == classic == avatars.SOURCE_SIZE["dealer"]
+
+
+def test_the_table_is_described_for_a_screen_reader_as_it_changes():
+    game = features_game(stacked=["10", "9", "5", "8"])
+    game.update(0.05)
+    assert game.said.startswith("Place your bet.")
+    game.press("chip5")
+    game.update(0.05)
+    assert game.said.endswith("bet $10.")
+    game.press("deal")
+    game.animator.skip()
+    game.update(0.05)
+    assert "Dealer shows 9 of spades" in game.said and "hard 15" in game.said
+    game.press("stand")
+    game.animator.skip()
+    game.update(0.05)
+    assert game.said.startswith("Dealer has")
+
+
+def test_nothing_is_said_while_the_cards_move_or_without_the_feature():
+    game = features_game(stacked=["10", "9", "5", "8"])
+    game.update(0.05)
+    before = game.said
+    game.press("deal")
+    game.update(0.0)
+    assert game.animator.busy and game.said == before
+    off = features_game(flags="-accessibility")
+    off.update(0.05)
+    assert off.said == ""
+
+
+def test_a_menu_is_opened_by_keyboard_and_told_in_words():
+    game = features_game()
+    key(game, pygame.K_ESCAPE)
+    assert game.menu is True and game.said.startswith("Settings open.")
+
+
+def test_the_arrow_keys_and_enter_work_the_settings():
+    game = features_game()
+    key(game, pygame.K_ESCAPE)
+    key(game, pygame.K_RIGHT)
+    first = game.focus
+    assert first and game.said
+    key(game, pygame.K_RIGHT)
+    assert game.focus != first
+    key(game, pygame.K_LEFT)
+    assert game.focus == first
+    key(game, pygame.K_DOWN)
+    assert game.focus != first
+    key(game, pygame.K_UP)
+    assert game.focus == first
+    key(game, pygame.K_TAB)
+    key(game, pygame.K_RETURN)  # Presses what the focus is on, and does not deal.
+    assert game.table.round is None
+    game.update(0.05)  # Drawn with its focus ring.
+    key(game, pygame.K_ESCAPE)
+    assert game.menu is False and game.focus is None
+
+
+def test_enter_in_a_menu_chooses_the_focused_setting():
+    game = features_game()
+    key(game, pygame.K_ESCAPE)
+    key(game, pygame.K_RETURN)  # Nothing is focused yet.
+    for _ in range(40):  # The chosen setting can't be focused: bots start at 0 in tests.
+        key(game, pygame.K_RIGHT)
+        if game.focus == "set_bots_3":
+            break
+    assert game.focus == "set_bots_3"
+    key(game, pygame.K_RETURN)
+    assert game.table.bots == 3
+
+
+def test_the_menu_keys_are_left_alone_without_the_feature():
+    game = features_game(flags="-accessibility")
+    key(game, pygame.K_ESCAPE)
+    key(game, pygame.K_RIGHT)
+    assert game.focus is None
+
+
+def test_sound_has_levels_and_old_saves_keep_their_choice(tmp_path):
+    muted, loud = MemoryStore(), MemoryStore()
+    muted.save({"sound": False})
+    loud.save({"sound": True})
+    assert features_game(muted).table.sound == "off"
+    assert features_game(loud).table.sound == "high"
+    game = features_game()
+    heard = []
+    game.sounds["deal"] = SimpleNamespace(
+        set_volume=lambda volume: heard.append(volume), play=lambda: heard.append("play")
+    )
+    for level, factor in (("low", 0.35), ("high", 1.0)):
+        game.table.configure("sound", level)
+        game.play("deal")
+        assert heard[-2] == pytest.approx(0.6 * factor)
+    game.table.configure("sound", "off")
+    heard.clear()
+    game.play("deal")
+    assert heard == []

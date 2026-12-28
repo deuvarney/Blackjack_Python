@@ -50,6 +50,7 @@ files = [
     "src/blackjack/rules.py",
     "src/blackjack/counting.py",
     "src/blackjack/daily.py",
+    "src/blackjack/speech.py",
     "src/blackjack/stats.py",
     "src/blackjack/cards.py",
     "src/blackjack/hand.py",
