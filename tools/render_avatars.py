@@ -42,25 +42,44 @@ class Person(NamedTuple):
     stubble: float = 0.0
     freckles: float = 0.0
     # What makes a face older, all from 0 to 1 and none of them in the classic portraits.
-    age: float = 0.0  # Lines, bags under the eyes.
+    age: float = 0.0  # Bags under the eyes.
     grey: float = 0.0  # Silver in the hair, beard and brows.
     heavy: float = 0.0  # A stronger brow, hollower cheeks.
     moustache: float = 0.0
     beard: float = 0.0
     recede: float = 0.0  # The hairline at the temples.
     long: float = 0.0  # Hair that falls past the jaw.
+    lines: float = 1.0  # The faint line from nose to mouth; the current portraits have none.
 
 
 # Skin, hair and face colours are in blackjack.avatars (FACES and CLASSIC_FACES), which the game
 # draws from too.
 PEOPLE = {
-    "dealer": Person("slick", (236, 236, 232), (0, 0, 0), 1.06, 0.0, 0.0, 0.35, 0.25, 0.45, 0.9),
-    "ruby": Person("bob", (30, 92, 108), (92, 74, 58), 0.95, 0.0, 0.45, 0.25, 0.0, 0.2, long=1.0),
-    "max": Person(
-        "short", (128, 44, 40), (52, 68, 88), 1.1, 0.0, 0.0, 0.3, 0.15, 0.6, 0.8, 0.85, 0.35
+    "dealer": Person(
+        "slick", (236, 236, 232), (0, 0, 0), 1.06, 0.0, 0.0, 0.35, 0.25, 0.45, 0.9, lines=0.0
     ),
-    "iris": Person("bun", (86, 60, 128), (60, 84, 72), 0.93, 0.0, 0.0, 0.3, 0.15, 0.35),
-    "sam": Person("curls", (44, 96, 64), (96, 62, 70), 1.04, 0.0, 0.0, 0.25, 0.05, 0.5, 0.0),
+    "ruby": Person(
+        "bob", (30, 92, 108), (92, 74, 58), 0.95, 0.0, 0.45, 0.25, 0.0, 0.2, long=1.0, lines=0.0
+    ),
+    "max": Person(
+        "short",
+        (128, 44, 40),
+        (52, 68, 88),
+        1.1,
+        0.0,
+        0.0,
+        0.3,
+        0.15,
+        0.6,
+        0.8,
+        0.85,
+        0.35,
+        lines=0.0,
+    ),
+    "iris": Person("bun", (86, 60, 128), (60, 84, 72), 0.93, 0.0, 0.0, 0.3, 0.15, 0.35, lines=0.0),
+    "sam": Person(
+        "curls", (44, 96, 64), (96, 62, 70), 1.04, 0.0, 0.0, 0.25, 0.05, 0.5, 0.0, lines=0.0
+    ),
 }
 CLASSIC_PEOPLE = {
     "dealer": Person("slick", (236, 236, 232), (0, 0, 0), 1.04, 0.18),
@@ -308,9 +327,11 @@ def head(person, look, size, nose=True):
         beard = c.oval(0, 0.29, 0.27, 0.18, 0.5) * (1 - c.oval(0, 0.21, 0.14, 0.05, 0.4))
         c.paint(beard * (0.75 + 0.25 * fine) * person.stubble * on_skin, shade_of(hair, 1.3))
 
-    for side in (-1, 1):  # The faint lines from nose to mouth that children lack.
+    for side in (-1, 1):  # The faint lines from nose to mouth.
         d, _ = c.along([(side * 0.078, 0.09), (side * 0.13, 0.165), (side * 0.145, 0.225)])
-        c.paint(np.clip(1 - d / 0.016, 0, 1) * 0.22 * on_skin, shade_of(skin, 0.68))
+        c.paint(
+            np.clip(1 - d / 0.016, 0, 1) * (0.22 * person.lines) * on_skin, shade_of(skin, 0.68)
+        )
 
     if person.age:
         age_lines(c, person, skin, on_skin, eye_y)
@@ -331,26 +352,13 @@ def head(person, look, size, nose=True):
 
 
 def age_lines(c, person, skin, on_skin, eye_y):
-    """Bags, crow's feet, creases on the forehead and deeper lines round the mouth."""
-    age, dark = person.age, shade_of(skin, 0.66)
+    """Bags under the eyes. Nothing is creased: no forehead lines, crow's feet or deep folds."""
+    age = person.age
     for side in (-1, 1):
         bag = c.oval(side * 0.14, eye_y + 0.078, 0.085, 0.022, 0.6)
         c.paint(bag * 0.2 * age * on_skin, shade_of(skin, 0.72))
         puff = ((c.x - side * 0.14) / 0.08) ** 2 + ((c.y - eye_y - 0.062) / 0.02) ** 2
         c.raise_by(0.012 * age * np.exp(-puff))
-        for k in (-1, 0, 1):  # Crow's feet fanning out from the corner of the eye.
-            line = [(side * 0.222, eye_y + 0.012 * k), (side * 0.29, eye_y + 0.05 * k - 0.008)]
-            d, _ = c.along(line)
-            c.paint(np.clip(1 - d / 0.007, 0, 1) * 0.2 * age * on_skin, dark)
-        d, _ = c.along([(side * 0.11, 0.245), (side * 0.128, 0.315)])  # Mouth to chin.
-        c.paint(np.clip(1 - d / 0.011, 0, 1) * 0.2 * age * on_skin, dark)
-        d, _ = c.along([(side * 0.078, 0.09), (side * 0.13, 0.165), (side * 0.145, 0.225)])
-        c.raise_by(-0.012 * age * np.clip(1 - d / 0.02, 0, 1))  # Nose to mouth, deeper.
-        c.paint(np.clip(1 - d / 0.016, 0, 1) * 0.16 * age * on_skin, dark)
-    for k, y in enumerate((-0.335, -0.292)):  # Forehead.
-        arch = y + 0.014 * np.cos(c.x * 7 + k) + 0.05 * c.x**2
-        reach = np.clip((0.21 - np.abs(c.x)) / 0.05, 0, 1)
-        c.paint(np.clip(1 - np.abs(c.y - arch) / 0.006, 0, 1) * reach * 0.13 * age * on_skin, dark)
 
 
 def facial_hair(c, person, look, fine):
