@@ -16,7 +16,7 @@ MODES = ("simple", "betting")
 # Settings a player can change, the values each allows, and what a new player gets.
 CHOICES = {
     "coach": (False, True),
-    "sound": (True, False),
+    "sound": ("off", "low", "medium", "high"),
     "bots": (0, 1, 2, 3, 4),
     "speed": ("slow", "normal", "fast"),
     "theme": tuple(THEMES),
@@ -30,7 +30,7 @@ CHOICES = {
 }
 DEFAULTS = {
     "coach": False,
-    "sound": True,
+    "sound": "high",
     "bots": 2,
     "speed": "normal",
     "theme": "neon",
@@ -47,7 +47,7 @@ DEFAULTS = {
 class Table:
     # The settings in CHOICES, set from the save file in __init__.
     coach: bool
-    sound: bool
+    sound: str
     bots: int
     speed: str
     theme: str
@@ -69,6 +69,8 @@ class Table:
         self.shoe, self.store, self.rules, self.base_rules = shoe, store, rules, rules
         self.tables = tables
         saved = store.load()
+        if type(saved.get("sound")) is bool:  # Sound was On or Off before it had levels.
+            saved = {**saved, "sound": "high" if saved["sound"] else "off"}
         self.daily_scores = daily.clean(saved.get("daily_scores"))  # ISO date -> final bankroll.
         self.balance = self._amount(saved.get("balance"), rules.start_bankroll)
         self.bet = self._amount(saved.get("bet"), rules.min_bet)

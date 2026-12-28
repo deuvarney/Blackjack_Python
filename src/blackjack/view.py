@@ -52,7 +52,7 @@ MENU_ROWS = (
     ("theme", "Theme", tuple(theme.label for theme in THEMES.values())),
     ("lights", "Light show", ("On", "Off")),
     ("motion", "Motion", ("Full", "Reduced")),
-    ("sound", "Sound", ("On", "Off")),
+    ("sound", "Sound", ("Off", "Low", "Medium", "High")),
     ("coach", "Coach", ("Off", "On")),
 )
 MENU_TOP, MENU_GAP = 190, 46
@@ -683,6 +683,7 @@ class View:
         removing=False,
         confirming=False,
         quality=None,
+        focus=None,
     ):
         """advice is the button the coach suggests, note its last correction."""
         self.time += dt
@@ -779,6 +780,10 @@ class View:
         elif menu:
             self.menu(table, hovered, confirming, dt, held)
             self.warm(dt)
+        if focus and menu:  # The button the keyboard is on.
+            for button in buttons(table, removing, menu, confirming):
+                if button.name == focus:
+                    self.glow(button.rect.inflate(10, 10))
 
     def cheer(self, table, busy):
         """Set the lights off once, when a finished round can be seen. A round that ends with

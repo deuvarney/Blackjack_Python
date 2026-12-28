@@ -6,7 +6,7 @@ import sys
 
 import pygame
 
-from . import assets, counting, layout, storage, view
+from . import assets, counting, layout, speech, storage, view
 from .animation import PACES, REDUCED_PACE, Animator
 from .canvas import Canvas
 from .cards import Shoe
@@ -49,6 +49,19 @@ KEYS = {
     pygame.K_F1: "help",
     pygame.K_QUESTION: "help",
     pygame.K_ESCAPE: "settings",
+}
+
+
+LEVELS = {"off": 0.0, "low": 0.35, "medium": 0.65, "high": 1.0}  # Of each sound's own volume.
+MENU_KEYS = {
+    pygame.K_LEFT,
+    pygame.K_RIGHT,
+    pygame.K_UP,
+    pygame.K_DOWN,
+    pygame.K_TAB,
+    pygame.K_RETURN,
+    pygame.K_KP_ENTER,
+    pygame.K_SPACE,
 }
 
 
@@ -102,20 +115,14 @@ class Game:
         shoe = Shoe(rng or random.Random(), RULES.decks, RULES.penetration, stacked)
         self.table = Table(shoe, store, tables=self.flags["high_stakes"], flags=self.flags)
         self.view = view.View(self.canvas, self.flags["portraits_v2"])
-        self.sounds = {
-            name: assets.sound(name, volume)
-            for name, volume in (
-                ("hover", 0.3),
-                ("deal", 0.6),
-                ("chip", 0.6),
-                ("shuffle", 0.6),
-                ("win", 0.6),
-            )
-        }
+        self.volumes = {"hover": 0.3, "deal": 0.6, "chip": 0.6, "shuffle": 0.6, "win": 0.6}
+        self.sounds = {name: assets.sound(name, volume) for name, volume in self.volumes.items()}
         self.animator = Animator(view.SHOE_POS)
         self.follow_system_motion()
         self.set_pace()
         self.menu = False
+        self.focus = None  # The button the arrow keys are on, in a menu (accessibility).
+        self.said, self.said_key, self.said_bet = "", None, None
         self.confirm_reset = False
         self.dev = dev
         self.note = ""  # The coach's last correction.
@@ -190,7 +197,9 @@ class Game:
         return None
 
     def play(self, sound):
-        if self.table.sound:
+        level = LEVELS.get(self.table.sound, 0.0)
+        if level:
+            self.sounds[sound].set_volume(self.volumes[sound] * level)
             self.sounds[sound].play()
 
     def press(self, name, remove=False):
@@ -218,6 +227,7 @@ class Game:
         if not shortcut and name not in {b.name for b in self.buttons(remove) if b.enabled}:
             return
         confirmed, self.confirm_reset = self.confirm_reset, False
+        screen = self.menu
         if name in ("settings", "close"):
             self.menu = name == "settings"
         elif name in ("stats", "features", "help", "rules", "daily"):
@@ -278,7 +288,69 @@ class Game:
             self.check(Action(name))
             table.act(Action(name))
             self.celebrate = table.round.over and table.round.outcome == "win"
+        if self.menu != screen:
+            self.focus = None  # A new screen starts with nothing chosen.
         self.sync()
+
+    # Accessibility: the table in words, and the menus by keyboard.
+
+    def announce(self, text):
+        """Say it to a screen reader: the page has a live region for it. On the desktop the words
+        are only kept."""
+        if not text or text == self.said:
+            return
+        self.said = text
+        if sys.platform == "emscripten":
+            import platform
+
+            try:
+                platform.window.document.getElementById("live").textContent = text
+            except Exception:  # A page without the region: nothing to tell.
+                pass
+
+    def narrate(self):
+        """Announce what changed on the table, once the cards have stopped."""
+        table, round_ = self.table, self.table.round
+        if not self.flags["accessibility"] or self.animator.busy:
+            return
+        shape = None
+        if round_:
+            cards = tuple(len(hand.cards) for hand in round_.hands)
+            shape = (round_.phase, round_.active, cards, len(round_.dealer.cards), round_.over)
+        key = (self.menu, id(round_), shape)
+        if key != self.said_key:
+            self.said_key, self.said_bet = key, table.bet
+            self.announce(speech.describe(table, self.menu))
+        elif table.between_hands and not self.menu and table.bet != self.said_bet:
+            self.said_bet = table.bet
+            self.announce(speech.bet_words(table))
+
+    def move_focus(self, key):
+        """Arrow keys and Tab over the enabled buttons of a menu: left and right go along the
+        reading order, up and down to the nearest button in the row above or below."""
+        found = [b for b in self.buttons() if b.enabled]
+        if not found:
+            return
+        rows = sorted({b.rect.centery for b in found})
+        found.sort(key=lambda b: (rows.index(b.rect.centery), b.rect.centerx))
+        names = [b.name for b in found]
+        here = names.index(self.focus) if self.focus in names else None
+        if here is None:
+            chosen = found[0]
+        elif key in (pygame.K_RIGHT, pygame.K_TAB):
+            step = -1 if key == pygame.K_TAB and pygame.key.get_mods() & pygame.KMOD_SHIFT else 1
+            chosen = found[(here + step) % len(found)]
+        elif key == pygame.K_LEFT:
+            chosen = found[(here - 1) % len(found)]
+        else:
+            now, row = found[here], rows.index(found[here].rect.centery)
+            target = rows[(row + (1 if key == pygame.K_DOWN else -1)) % len(rows)]
+            beside = [b for b in found if b.rect.centery == target]
+            chosen = min(beside, key=lambda b: abs(b.rect.centerx - now.rect.centerx))
+        self.focus = chosen.name
+        self.said = ""  # The same words may need saying again.
+        label = chosen.label or chosen.name.replace("_", " ")
+        self.announce(label)
 
     def running_count(self):
         """The Hi-Lo count of the cards that have been seen: earlier rounds, and the cards of this
@@ -360,6 +432,18 @@ class Game:
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             remove = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
             name = self.button_at(self.table_point(event.pos), remove)
+        elif (
+            event.type == pygame.KEYDOWN
+            and self.menu
+            and self.flags["accessibility"]
+            and event.key in MENU_KEYS
+        ):
+            remove = False
+            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                name = self.focus
+            else:
+                self.move_focus(event.key)
+                return
         elif event.type == pygame.KEYDOWN and event.key in KEYS:
             remove = bool(getattr(event, "mod", 0) & pygame.KMOD_SHIFT)
             name = KEYS[event.key]
@@ -390,6 +474,7 @@ class Game:
                 self.play("hover")
             self._point(hovered is not None)
         self.hovered = hovered
+        self.narrate()
         self.view.draw(
             self.table,
             self.animator,
@@ -401,6 +486,7 @@ class Game:
             mouse=mouse,
             held=pygame.mouse.get_pressed()[0],
             menu=self.menu,
+            focus=self.focus if self.menu and self.flags["accessibility"] else None,
             removing=removing,
             confirming=self.confirm_reset,
             quality=self.quality,
