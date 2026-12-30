@@ -684,6 +684,7 @@ class View:
         confirming=False,
         quality=None,
         focus=None,
+        perf=None,
     ):
         """advice is the button the coach suggests, note its last correction."""
         self.time += dt
@@ -746,7 +747,7 @@ class View:
             running = counting.running_count(table.count_base, table.round, animator.seen)
             left = len(table.shoe.cards) + animator.waiting
             count = (running, counting.true_count(running, left), left)
-        self.top_bar(table.theme, note, dev, table, count)
+        self.top_bar(table.theme, note, dev, table, count, perf=perf)
         self.money(table, busy)
         # While the dealer plays out, show the finished hand's buttons, all greyed.
         waiting = busy and table.round is not None and table.round.over
@@ -1366,7 +1367,7 @@ class View:
             canvas.text(label, 9, ui.MUTED, "Bold", topleft=(x, 16))
             canvas.text(value, 18, ui.WHITE, "Bold", topleft=(x, 27))
 
-    def top_bar(self, theme, note, dev, table=None, count=None):
+    def top_bar(self, theme, note, dev, table=None, count=None, perf=None):
         canvas = self.canvas
         accent = THEMES[theme].accent
         pulse = 1.0 if self.calm else 0.75 + 0.25 * math.sin(self.time * 1.6)
@@ -1375,7 +1376,10 @@ class View:
         logo = canvas.text("BLACKJACK", 24, ui.WHITE, "Bold", shadow=True, midleft=(52, 31))
         canvas.suit("S", (32, 30), 22, ui.mix(accent, ui.WHITE, 0.25))
         if dev:
-            canvas.text("DEV: nothing is saved", 9, ui.BAD, topleft=(logo.x, 47))
+            status = "DEV: nothing is saved"
+            if perf:
+                status += f"  ·  {perf}"
+            canvas.text(status, 9, ui.BAD, topleft=(logo.x, 47))
         elif table is not None and table.save_problem:
             canvas.text("Can't save your progress here", 10, ui.AMBER, topleft=(logo.x, 47))
         if table is not None and table.tables and table.stakes != STAKES[0].name:

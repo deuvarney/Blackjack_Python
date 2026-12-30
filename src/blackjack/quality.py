@@ -58,3 +58,43 @@ class Quality:
     def face_rate(self):
         """How often faces are redrawn each second."""
         return {2: 30, 1: 20, 0: 12}[self.level]
+
+
+class FrameMeter:
+    """The frame rate and average frame time over a short window, for developer mode.
+
+    A frame longer than STALL is the tab being away or the window being dragged, not a frame
+    rate: it starts the window again instead of being counted.
+    """
+
+    def __init__(self, window=0.5):
+        self.window = window
+        self.elapsed = 0.0
+        self.frames = 0
+        self.fps = 0.0
+        self.ms = 0.0
+        self.measured = False
+
+    def tick(self, dt):
+        """Take one frame's length in seconds. Returns True when a reading has been updated."""
+        if dt <= 0:
+            return False
+        if dt > STALL:
+            self.elapsed, self.frames = 0.0, 0
+            return False
+        self.elapsed += dt
+        self.frames += 1
+        if self.elapsed < self.window:
+            return False
+        self.fps = self.frames / self.elapsed
+        self.ms = 1000 * self.elapsed / self.frames
+        self.elapsed, self.frames = 0.0, 0
+        self.measured = True
+        return True
+
+    @property
+    def reading(self):
+        """What developer mode shows, or None until the first window has been measured."""
+        if not self.measured:
+            return None
+        return f"{self.fps:.1f} fps  ·  {self.ms:.1f} ms"

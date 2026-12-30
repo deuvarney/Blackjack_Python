@@ -128,6 +128,36 @@ def test_the_frame_rate_is_capped():
     assert time.monotonic() - started > 0.4
 
 
+def shown_text(game, monkeypatch):
+    """Every piece of text the game draws, in order."""
+    shown = []
+    original = game.view.canvas.text
+
+    def text(words, *args, **kwargs):
+        shown.append(words)
+        return original(words, *args, **kwargs)
+
+    monkeypatch.setattr(game.view.canvas, "text", text)
+    return shown
+
+
+def test_developer_mode_shows_the_frame_rate_and_frame_time(monkeypatch):
+    game = Game(store=MemoryStore(), dev=True)
+    shown = shown_text(game, monkeypatch)
+    for _ in range(60):
+        game.update(1 / 60)
+    assert "DEV: nothing is saved  ·  60.0 fps  ·  16.7 ms" in shown
+
+
+def test_the_frame_rate_is_not_shown_in_normal_play(monkeypatch):
+    game = make_game()
+    shown = shown_text(game, monkeypatch)
+    for _ in range(60):
+        game.update(1 / 60)
+    assert "DEV: nothing is saved" not in shown
+    assert not any("fps" in words for words in shown)
+
+
 def test_starts_from_another_directory(tmp_path):
     code = (
         f"import sys; sys.path.insert(0, {str(ROOT / 'src')!r})\n"
